@@ -248,3 +248,91 @@ func main() {
 		t.Fatalf("expected compiled binary at %s", smoPath)
 	}
 }
+
+func TestCheckCommand(t *testing.T) {
+	tempDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tempDir, "verba.config.json"), []byte(`{"markers": ["t"]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	srcDir := filepath.Join(tempDir, "src")
+	if err := os.MkdirAll(srcDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "main.go"), []byte(`package main
+func main() {
+	//. verba:vars: count
+	_ = t("items_count")
+}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	localesDir := filepath.Join(tempDir, "locales")
+	if err := os.MkdirAll(localesDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Valid PO file
+	validPO := `msgid ""
+msgstr ""
+"Language: it\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+#, mf2-format
+msgid "items_count"
+msgstr ".match $count\none {{1 elemento}}\n* {{{$count} elementi}}"
+`
+	poPath := filepath.Join(localesDir, "it.po")
+	if err := os.WriteFile(poPath, []byte(validPO), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	origDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(origDir)
+
+	if err := os.Chdir(tempDir); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	rootCmd.SetOut(&buf)
+	rootCmd.SetArgs([]string{"check"})
+
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("expected check command to succeed, got: %v", err)
+	}
+
+	output := buf.String()
+	if !strings.Contains(output, "verba: contract check passed") {
+		t.Errorf("expected clean pass output, got: %q", output)
+	}
+
+	// Invalid PO file referencing undefined variable
+	buf.Reset()
+	invalidPO := `msgid ""
+msgstr ""
+"Language: it\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+#, mf2-format
+msgid "items_count"
+msgstr "Hai {$undefined_variable} elementi"
+`
+	if err := os.WriteFile(poPath, []byte(invalidPO), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	rootCmd.SetOut(&buf)
+	rootCmd.SetArgs([]string{"check"})
+	err = rootCmd.Execute()
+	if err == nil {
+		t.Fatalf("expected check command to fail on undefined variable")
+	}
+
+	failOutput := buf.String()
+	if !strings.Contains(failOutput, "undefined variable") {
+		t.Errorf("expected output to report undefined variable, got: %q", failOutput)
+	}
+}

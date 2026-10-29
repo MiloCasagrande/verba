@@ -185,10 +185,10 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `internal/checker/checker.go` implements static contract validation.
-- [ ] `checker_test.go` achieves 100% test pass rate.
-- [ ] `verba check` CLI subcommand reports errors and returns non-zero code on violations.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `internal/checker/checker.go` implements static contract validation.
+- [x] `checker_test.go` achieves 100% test pass rate.
+- [x] `verba check` CLI subcommand reports errors and returns non-zero code on violations.
+- [x] `plans/README.md` status row updated to DONE.
 
 ## STOP conditions
 

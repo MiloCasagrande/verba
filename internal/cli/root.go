@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MiloCasagrande/verba/internal/checker"
 	"github.com/MiloCasagrande/verba/internal/compiler"
 	"github.com/MiloCasagrande/verba/internal/config"
 	"github.com/MiloCasagrande/verba/internal/extractor"
@@ -240,7 +241,97 @@ var checkCmd = &cobra.Command{
 	Use:   "check",
 	Short: "Statically validate that all variables in PO files match source code call-sites",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Println("verba: check command placeholder")
+		root, err := config.DiscoverRoot(".")
+		if err != nil {
+			return fmt.Errorf("discovering project root: %w", err)
+		}
+
+		cfgPath := filepath.Join(root, config.ConfigFileName)
+		cfg, err := config.LoadFile(cfgPath)
+		if err != nil {
+			cfg = config.DefaultConfig()
+		}
+
+		engine := extractor.NewEngine(cfg)
+		messages, err := engine.ExtractProject(root)
+		if err != nil {
+			return fmt.Errorf("extracting messages: %w", err)
+		}
+
+		localesDir := filepath.Join(root, cfg.LocalesDir)
+		if _, err := os.Stat(localesDir); os.IsNotExist(err) {
+			cmd.Printf("verba: no locales directory found at %s\n", localesDir)
+			return nil
+		}
+
+		var poFiles []string
+		entries, err := os.ReadDir(localesDir)
+		if err != nil {
+			return fmt.Errorf("reading locales directory %s: %w", localesDir, err)
+		}
+
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".po") {
+				poFiles = append(poFiles, filepath.Join(localesDir, entry.Name()))
+			} else if entry.IsDir() {
+				subPO := filepath.Join(localesDir, entry.Name(), "LC_MESSAGES", "messages.po")
+				if _, err := os.Stat(subPO); err == nil {
+					poFiles = append(poFiles, subPO)
+				}
+			}
+		}
+
+		if len(poFiles) == 0 {
+			cmd.Printf("verba: no PO catalogs found in %s\n", localesDir)
+			return nil
+		}
+
+		var allIssues []checker.Issue
+		for _, poPath := range poFiles {
+			content, err := os.ReadFile(poPath)
+			if err != nil {
+				return fmt.Errorf("reading PO file %s: %w", poPath, err)
+			}
+			cat, err := po.Parse(string(content))
+			if err != nil {
+				return fmt.Errorf("parsing PO file %s: %w", poPath, err)
+			}
+			relPO, _ := filepath.Rel(root, poPath)
+			if relPO == "" {
+				relPO = poPath
+			}
+			issues := checker.ValidateCatalog(messages, cat, relPO)
+			allIssues = append(allIssues, issues...)
+		}
+
+		errorCount := 0
+		warningCount := 0
+		for _, issue := range allIssues {
+			location := issue.File
+			if issue.Line > 0 {
+				location = fmt.Sprintf("%s:%d", issue.File, issue.Line)
+			} else if location == "" {
+				location = "unknown"
+			}
+
+			if issue.Severity == checker.SeverityError {
+				errorCount++
+				cmd.Printf("ERROR: %s: [%s] %s\n", location, issue.MsgID, issue.Message)
+			} else {
+				warningCount++
+				cmd.Printf("WARN:  %s: [%s] %s\n", location, issue.MsgID, issue.Message)
+			}
+		}
+
+		if errorCount > 0 {
+			return fmt.Errorf("contract validation failed with %d error(s)", errorCount)
+		}
+
+		if warningCount > 0 {
+			cmd.Printf("verba: contract check passed with %d warning(s) across %d catalog(s)\n", warningCount, len(poFiles))
+		} else {
+			cmd.Printf("verba: contract check passed across %d catalog(s) (0 issues)\n", len(poFiles))
+		}
 		return nil
 	},
 }
