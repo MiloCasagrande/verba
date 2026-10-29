@@ -18,7 +18,7 @@ dist/
 *.dylib
 *.test
 *.out
-verba
+/verba
 liblexi*
 libverba*
 

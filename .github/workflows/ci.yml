@@ -28,3 +28,25 @@ jobs:
 
       - name: Lint Markdown (markdownlint-cli2)
         run: npm run lint:md
+
+  test-go:
+    name: Build & Test Go CLI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: true
+
+      - name: Verify Dependencies
+        run: go mod verify
+
+      - name: Build CLI
+        run: go build -v ./cmd/verba
+
+      - name: Run Tests
+        run: go test -v -race ./...
