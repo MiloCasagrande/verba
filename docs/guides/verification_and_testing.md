@@ -1,0 +1,170 @@
+# Verification and Testing Guide
+
+> **A language layer for your software. Words, everywhere.**
+
+This guide explains how to test, benchmark, and mathematically verify the Verba toolchain, binary format invariants, and static contracts.
+
+---
+
+## 1. Running the Test Suite
+
+Verba maintains comprehensive unit and integration test coverage across all toolchain packages:
+
+```bash
+# Run all Go package tests
+go test -v ./...
+
+# Run tests with race detection
+go test -v -race ./...
+
+# Run static analysis
+go vet ./...
+```
+
+### Key Test Suites
+
+| Package              | Test File                                                         | Scope                                                                         |
+| :------------------- | :---------------------------------------------------------------- | :---------------------------------------------------------------------------- |
+| `internal/config`    | [`config_test.go`](../../internal/config/config_test.go)          | Default settings, config loading, root directory discovery.                   |
+| `internal/extractor` | [`extractor_test.go`](../../internal/extractor/extractor_test.go) | AST extraction for Go, TypeScript/JS, and Python with context and comments.   |
+| `internal/po`        | [`po_test.go`](../../internal/po/po_test.go)                      | Mode A/B PO serialization, ADR-001 invariants, catalog merging.               |
+| `internal/compiler`  | [`compiler_test.go`](../../internal/compiler/compiler_test.go)    | sMO binary compilation across 9 language families and alignment verification. |
+| `internal/checker`   | [`checker_test.go`](../../internal/checker/checker_test.go)       | Call-site variable verification, undefined variable detection.                |
+| `internal/cli`       | [`root_test.go`](../../internal/cli/root_test.go)                 | Subcommand registration and end-to-end CLI command execution.                 |
+
+---
+
+## 2. Zero-Allocation Benchmarks
+
+Verba requires the message lookup hot path to achieve **zero heap allocations** (`0 allocs/op`). In Go, 64-bit composite hashes (`xxhash64(msgctxt + "\x00" + msgid)`) are computed via streaming digests without heap allocating concatenated strings:
+
+```bash
+# Run memory allocation benchmarks
+go test -bench=. -benchmem ./internal/compiler/...
+```
+
+Expected output:
+
+```text
+BenchmarkHashStreaming-11    92451111    13.56 ns/op    0 B/op    0 allocs/op
+```
+
+> [!NOTE]
+> `0 B/op` and `0 allocs/op` confirm that no temporary strings or buffers are allocated on the garbage-collected heap during hash computation.
+
+---
+
+## 3. Verifying `sMO` Binary Alignment Invariants
+
+As specified in [ADR-002](../decisions/0002-smo-binary-format-decision-trees.md) and [`docs/specs/data_model_and_format.md`](../specs/data_model_and_format.md), every `.smo` binary must satisfy strict architectural invariants:
+
+1. **Primary header size**: strictly 32 bytes.
+2. **Magic bytes**: `VERB` (`0x56 0x45 0x52 0x42`).
+3. **Byte order**: Little-Endian (`flags bit 0 = 0`).
+4. **8-Byte table alignment**: `CLDR Table`, `Locale Directory`, `Index Table`, `Variant Pool`, and `String Pool` offsets must all satisfy `offset % 8 === 0`.
+
+### Using `verify_smo_alignment.py`
+
+Verba provides an independent Python validator to check any `.smo` file:
+
+```bash
+# Verify the reference golden fixture
+python3 scripts/verify_smo_alignment.py testdata/fixtures/minimal.smo
+
+# Verify any compiled binary produced by the CLI
+python3 scripts/verify_smo_alignment.py locales/it.smo
+```
+
+Successful verification output:
+
+```text
+Verifying sMO binary: testdata/fixtures/minimal.smo
+  File size: 288 bytes
+  [PASS] File size >= 32 bytes
+  [PASS] Magic: b'VERB'
+  [PASS] Version: 1
+  [PASS] Header size: 32 bytes
+  Flags: 0x0000, Locale count: 1, Reserved: 0x0000
+  [PASS] CLDR table offset: 32 (aligned, in-bounds)
+  [PASS] Locale directory offset: 48 (aligned, in-bounds)
+  Locale [0]: id='en_US', fallback=0xffff, msg_count=3
+    [PASS] Index table offset: 72 (aligned, in-bounds)
+    Entry [0]: hash=0x56d06fa4421dbc71, type=0x02, offset=120
+    Entry [1]: hash=0xb02ce3d0247271ab, type=0x01, offset=144
+    Entry [2]: hash=0xfc8c54dfea0cfe49, type=0x00, offset=136
+  [SUCCESS] All sMO binary layout and 8-byte alignment invariants verified.
+```
+
+### Hexadecimal Inspection
+
+You can inspect the 32-byte header directly using standard hex tools:
+
+```bash
+xxd -g 1 -l 32 testdata/fixtures/minimal.smo
+```
+
+Sample output:
+
+```text
+00000000: 56 45 52 42 01 00 00 00 01 00 00 00 20 00 00 00  VERB........ ...
+00000010: 20 00 00 00 00 00 00 00 30 00 00 00 00 00 00 00   .......0.......
+```
+
+- Byte `0..3`: `56 45 52 42` (`VERB` magic)
+- Byte `4..5`: `01 00` (Version 1, LE)
+- Byte `6..7`: `00 00` (Flags, LE)
+- Byte `8..9`: `01 00` (1 locale, LE)
+- Byte `12..15`: `20 00 00 00` (Header size 32, uint32 LE)
+- Byte `16..23`: `20 00 00 00 00 00 00 00` (CLDR offset 32, uint64 LE)
+- Byte `24..31`: `30 00 00 00 00 00 00 00` (Locale directory offset 48, uint64 LE)
+
+---
+
+## 4. Regenerating the Golden Reference Fixture
+
+The repository includes a deterministic reference generator (`scripts/generate_golden_smo.py`) using only Python standard library `struct` (zero external dependencies):
+
+```bash
+# Regenerate reference fixture
+python3 scripts/generate_golden_smo.py
+
+# Verify alignment
+python3 scripts/verify_smo_alignment.py testdata/fixtures/minimal.smo
+```
+
+The expected test cases and resolution assertions are documented in [`testdata/fixtures/minimal.json`](../../testdata/fixtures/minimal.json).
+
+---
+
+## 5. Static Contract Verification (`verba check`)
+
+To verify that your translation files contain no missing or misnamed variables:
+
+```bash
+# Run contract check on project
+./bin/verba check
+```
+
+- Returns exit code `0` if all translations adhere to source code variable contracts.
+- Returns exit code `1` and outputs file, line, and message IDs if any undefined variables are detected.
+
+---
+
+## 6. Documentation Formatting & Linting
+
+All documentation adheres to Markdownlint and Prettier standards:
+
+```bash
+# Check formatting
+npx prettier --check "**/*.md"
+
+# Automatically format all markdown files
+npm run format:md
+# or
+npm run prettify:md
+
+# Run markdownlint checks
+npm run lint:md
+```
+
+All verification commands must exit with code `0`.

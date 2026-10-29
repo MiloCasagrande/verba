@@ -10,7 +10,33 @@ Verba ensures absolute, bit-for-bit isomorphism between server (Go/Python) and c
 
 The problem statement and concept direction are outlined in [verba.md](docs/ideas/verba.md), and the project foundation is established in the [Confirmed Statement of Intent](docs/intent/verba_intent.md).
 
+## Quick Start
+
+```bash
+# 1. Build the CLI from source
+go build -o bin/verba ./cmd/verba
+
+# 2. Extract translatable strings from source code into locales/messages.pot
+./bin/verba extract
+
+# 3. Initialize a new target locale catalog (e.g. Italian)
+./bin/verba init it
+
+# 4. Statically validate that all variables in PO files match source code call-sites
+./bin/verba check
+
+# 5. Compile PO catalogs into 8-byte aligned, zero-parser sMO binary bundles
+./bin/verba compile
+```
+
+See the [Getting Started Guide](docs/guides/getting_started.md) for full configuration, marker annotation, and workflow examples.
+
 ## Project Documentation Index
+
+### Guides
+
+- **[Getting Started Guide](docs/guides/getting_started.md)**: Installing `verba`, configuring `verba.config.json`, in-code annotations, and complete CLI workflow.
+- **[Verification and Testing Guide](docs/guides/verification_and_testing.md)**: Running test suites, zero-allocation benchmarks, and verifying binary 8-byte alignment invariants.
 
 ### Architectural Decisions (ADRs)
 

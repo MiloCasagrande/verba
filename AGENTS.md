@@ -24,6 +24,7 @@ Welcome to **Verba** (_Words, everywhere_). This document defines the engineerin
 ```text
 ├── docs/
 │   ├── decisions/       # Architecture Decision Records (ADR-001 to ADR-004)
+│   ├── guides/          # User guides (getting_started.md, verification_and_testing.md)
 │   ├── ideas/           # Refined product concepts (verba.md)
 │   ├── intent/          # Confirmed Statement of Intent (verba_intent.md)
 │   ├── plans/           # Phased roadmap (development_roadmap.md)

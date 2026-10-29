@@ -1,0 +1,278 @@
+# Getting Started with Verba
+
+> **A language layer for your software. Words, everywhere.**
+
+This guide walks you through building the `verba` CLI, annotating source code for translation, managing `.po` translation catalogs, and compiling production-ready, 8-byte aligned `sMO` binaries.
+
+---
+
+## 1. Building the `verba` CLI
+
+Verba is implemented in Go with zero external runtime dependencies. To build the CLI from source:
+
+```bash
+# Clone and build the binary
+go build -o bin/verba ./cmd/verba
+
+# Verify installation
+./bin/verba --version
+# Outputs: verba version 0.1.0-dev
+
+# View available commands
+./bin/verba --help
+```
+
+You can optionally install it into your `GOBIN` or `PATH`:
+
+```bash
+go install ./cmd/verba
+```
+
+---
+
+## 2. Configuring Your Project (`verba.config.json`)
+
+Verba operates with zero configuration by default (scanning standard source extensions and placing translations in `./locales`). To customize project boundaries, supported locales, or custom extraction markers, create `verba.config.json` at your repository root:
+
+```json
+{
+  "sourceLocale": "en",
+  "targetLocales": ["it", "fr", "de", "es"],
+  "localesDir": "locales",
+  "mode": "dual",
+  "markers": ["t", "translate", "msg", "verba.T"],
+  "include": [
+    "**/*.go",
+    "**/*.ts",
+    "**/*.tsx",
+    "**/*.js",
+    "**/*.jsx",
+    "**/*.py"
+  ],
+  "ignore": [
+    "node_modules/**",
+    "vendor/**",
+    "target/**",
+    ".git/**",
+    "dist/**",
+    "build/**",
+    "**/*_test.go",
+    "**/*.test.ts"
+  ]
+}
+```
+
+### Configuration Options
+
+| Option          | Type       | Default                   | Description                                                                   |
+| :-------------- | :--------- | :------------------------ | :---------------------------------------------------------------------------- |
+| `sourceLocale`  | `string`   | `"en"`                    | BCP 47 code of in-code natural strings (e.g. `"en"`, `"de_DE"`).              |
+| `targetLocales` | `string[]` | `[]`                      | List of target locales managed by the project.                                |
+| `localesDir`    | `string`   | `"locales"`               | Directory path where `.pot`, `.po`, and `.smo` files live.                    |
+| `mode`          | `string`   | `"dual"`                  | Translation envelope mode: `"dual"` (Gettext Mode A + MF2 Mode B) or `"mf2"`. |
+| `markers`       | `string[]` | `["t", "translate", ...]` | Function and method names that mark translatable strings.                     |
+| `include`       | `string[]` | Glob patterns             | File patterns to scan for strings.                                            |
+| `ignore`        | `string[]` | Glob patterns             | Directory and file patterns ignored during extraction.                        |
+
+---
+
+## 3. Annotating Source Code
+
+Verba extracts natural in-code strings across Go, TypeScript/JavaScript, and Python.
+
+### 3.1 Basic Messages
+
+Use any configured marker function (such as `t()`):
+
+```go
+// Go
+msg := t("Welcome to our service!")
+```
+
+```typescript
+// TypeScript / JavaScript
+const greeting = t("Welcome to our service!");
+```
+
+```python
+# Python
+greeting = t("Welcome to our service!")
+```
+
+### 3.2 Disambiguation Context (`msgctxt`)
+
+When the same source string has different meanings in different parts of your UI, pass context as a second argument or within an options object:
+
+```go
+// Go: context as second parameter
+saveBtn := t("Save", "button_action")
+fileSave := t("Save", "file_menu")
+```
+
+```typescript
+// TypeScript: context string or object options
+const btn = t("Save", "button_action");
+const menu = t("Save", { context: "file_menu" });
+```
+
+```python
+# Python: positional or keyword context
+btn = t("Save", "button_action")
+menu = t("Save", context="file_menu")
+```
+
+### 3.3 Translator Comments (`#.`)
+
+Provide explanatory notes to translators by placing a comment starting with `//.` or `///` immediately above the marker call:
+
+```go
+//. Header displayed on user checkout screen
+title := t("Complete your purchase")
+```
+
+```typescript
+//. Label displayed next to primary telephone input
+const label = t("Mobile number");
+```
+
+```python
+#. Explains the storage quota status
+status = t("Storage capacity reached")
+```
+
+### 3.4 Declaring Variables & Latent Variables (`// verba:vars`)
+
+When strings contain variables, or when using abstract message keys that require parameters not visible in the message ID, declare them inline or with the `// verba:vars` directive:
+
+```typescript
+// Inline parameters
+const msg = t("Hello, {name}!");
+
+// Latent variables for complex selector patterns
+// verba:vars count, user
+const cartStatus = t("cart_summary");
+```
+
+---
+
+## 4. The Complete Localization Workflow
+
+Verba provides an end-to-end command line lifecycle:
+
+```text
+ EXTRACT            INIT               TRANSLATE          CHECK              COMPILE
+┌───────────┐      ┌───────────┐      ┌───────────┐      ┌───────────┐      ┌───────────┐
+│ verba     │ ───► │ verba     │ ───► │ Human /   │ ───► │ verba     │ ───► │ verba     │
+│ extract   │      │ init it   │      │ TMS Edit  │      │ check     │      │ compile   │
+└───────────┘      └───────────┘      └───────────┘      └───────────┘      └───────────┘
+ Discovers          Generates          Edits PO           Statically         Emits 8-byte
+ in-code strings    target PO          translations       verifies           aligned .smo
+ to .pot            catalog            (Mode A / B)       call contracts     binaries
+```
+
+### Step 4.1: Extract Strings (`verba extract`)
+
+Scan the codebase and generate the master Portable Object Template (`locales/messages.pot`):
+
+```bash
+./bin/verba extract
+```
+
+Output:
+
+```text
+verba: extracted 42 messages across 12 files
+verba: updated /path/to/project/locales/messages.pot
+```
+
+### Step 4.2: Initialize a New Locale (`verba init <locale>`)
+
+Create a target `.po` catalog from the master template:
+
+```bash
+./bin/verba init it
+```
+
+This generates `locales/it.po` populated with entries and correct plural headers.
+
+### Step 4.3: Translate Messages (Mode A & Mode B)
+
+Translators edit `locales/it.po` in standard editors (Poedit, VS Code) or Translation Management Systems (Crowdin, Weblate).
+
+#### Mode A: Standard Plurals
+
+```po
+msgid "You have one new notification."
+msgid_plural "You have %d new notifications."
+msgstr[0] "Hai una nuova notifica."
+msgstr[1] "Hai %d nuove notifiche."
+```
+
+#### Mode B: Multidimensional Unicode MF2 Envelopes
+
+For multidimensional selectors (gender, plural + context), translations use Unicode MessageFormat 2.0 syntax inside `msgstr` flagged with `#, mf2-format`:
+
+```po
+#, mf2-format
+#. Notification count with user reference
+msgid "notifications_summary"
+msgstr ""
+".match $count\n"
+"one {{$user ha 1 notifica non letta.}}\n"
+"*   {{$user ha {$count} notifiche non lette.}}"
+```
+
+> [!IMPORTANT]
+> In accordance with [ADR-001](../decisions/0001-po-envelope-with-mf2-syntax.md), `msgstr[0]` is **never** emitted without `msgid_plural`. Simple strings use plain `msgstr`, and MF2 messages use `#, mf2-format`.
+
+### Step 4.4: Static Contract Validation (`verba check`)
+
+Before building or deploying, verify that all variables referenced in your `.po` files actually match source code call-sites and latent variable declarations:
+
+```bash
+./bin/verba check
+```
+
+- If a translation references an undefined variable (e.g. `{$username}` instead of `{$user}`), `verba check` reports an error with line numbers and exits with code 1.
+- If a parameter is declared in code but unused in a translation, it reports a non-blocking warning.
+
+### Step 4.5: Compile Optimized Binaries (`verba compile`)
+
+Compile all `.po` files into binary `.smo` bundles:
+
+```bash
+./bin/verba compile
+```
+
+Output:
+
+```text
+verba: compiled 1 locales:
+  - locales/it.smo (288 bytes)
+```
+
+The resulting `locales/*.smo` files are production-ready:
+
+- **32-byte header** with `VERB` magic bytes.
+- **Strict 8-byte alignment** for zero-copy memory mapping and `BigUint64Array` views.
+- **Zero-allocation 64-bit xxHash lookups**.
+- **Embedded CLDR modulo bytecode** (<128B) for deterministic plural evaluations.
+
+### Step 4.6: Synchronize Ongoing Changes (`verba merge`)
+
+When source code changes (new strings added, existing strings modified), update the catalogs without losing existing translations:
+
+```bash
+./bin/verba merge
+```
+
+- Adds new strings to all `.po` catalogs.
+- Preserves all completed translations and headers.
+- Marks deleted strings as obsolete (`#~`).
+
+---
+
+## 5. Next Steps
+
+- Consult [Verification and Testing](verification_and_testing.md) to inspect binary layouts, run zero-allocation benchmarks, and test alignment invariants.
+- Read [ADR-001: PO Envelope with MF2 Syntax](../decisions/0001-po-envelope-with-mf2-syntax.md) and [ADR-002: sMO Binary Format](../decisions/0002-smo-binary-format-decision-trees.md) for architectural details.
