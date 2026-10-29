@@ -15,7 +15,7 @@
 - **Risk**: MEDIUM
 - **Depends on**: plans/006-config-and-discovery-engine.md
 - **Category**: feature
-- **Planned at**: commit `15af752`, 2026-10-29
+- **Planned at**: commit `09e709b`, 2026-10-29
 
 ## Why this matters
 
@@ -212,11 +212,11 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `internal/extractor/message.go` defines `Message`.
-- [ ] `internal/extractor/extractor.go` implements multi-language extraction.
-- [ ] `extractor_test.go` achieves 100% test pass rate for Go, TS, and latent variables.
-- [ ] `verba extract` executes successfully and prints message counts.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `internal/extractor/message.go` defines `Message`.
+- [x] `internal/extractor/extractor.go` implements multi-language extraction.
+- [x] `extractor_test.go` achieves 100% test pass rate for Go, TS, and latent variables.
+- [x] `verba extract` executes successfully and prints message counts.
+- [x] `plans/README.md` status row updated to DONE.
 
 ## STOP conditions
 
