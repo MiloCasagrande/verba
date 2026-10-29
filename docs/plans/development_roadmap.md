@@ -10,13 +10,13 @@ This roadmap outlines the phased execution of the Verba project, moving from the
 
 _Objective: Build the cross-compiled Go CLI, the extraction engine, and the binary compiler._
 
-- [ ] **Task 1.1: Binary Protocol & Decision Matrix Layout (`sMO`).** Finalize the 32-byte 8-byte-aligned binary header (`VERB` magic bytes), Little-Endian layout, and compact CLDR modulo bytecode structs ([ADR-002](../decisions/0002-smo-binary-format-decision-trees.md), [ADR-004](../decisions/0004-isomorphic-runtime-canonical-cldr.md)).
-- [ ] **Task 1.2: Go CLI Scaffolding & Cross-Compilation.** Initialize the `verba` CLI project structure in Go with a cross-compilation pipeline (GoReleaser + Zig) and batched Tree-sitter Cgo bindings.
-- [ ] **Task 1.3: Tree-sitter AST Extraction Engine.** Implement extraction for Go, JS/TS, and Python with configurable markers, context (`msgctxt`), translator comments (`#.`), and latent variable declarations (`vars: [...]`).
-- [ ] **Task 1.4: Dual-Mode POT/PO Generator & Synchronizer.** Implement `verba init` and `verba merge` to manage standard Gettext plurals (Mode A) and Unicode MF2 envelopes with `#, mf2-format` (Mode B).
-- [ ] **Task 1.5: MF2 Compiler & Zero-Collision Invariant.** Implement `verba compile` to parse LDML 45+ MF2 syntax, verify 100% hash collision freedom, compile CLDR modulo bytecode, and emit optimized `sMO` binaries with interned string deduplication.
-- [ ] **Task 1.6: Static Contract Checker (`verba check`).** Implement compile-time validation asserting all MF2 variables across PO files match source code call-sites.
-- [ ] **Task 1.7: Toolchain Test Suite.** Verify roundtrip extraction, POT generation, and `sMO` compilation against test source projects.
+- [x] **Task 1.1: Binary Protocol & Decision Matrix Layout (`sMO`).** Finalize the 32-byte 8-byte-aligned binary header (`VERB` magic bytes), Little-Endian layout, and compact CLDR modulo bytecode structs ([ADR-002](../decisions/0002-smo-binary-format-decision-trees.md), [ADR-004](../decisions/0004-isomorphic-runtime-canonical-cldr.md)).
+- [x] **Task 1.2: Go CLI Scaffolding & Cross-Compilation.** Initialize the `verba` CLI project structure in Go with a cross-compilation pipeline (GoReleaser + Zig) and batched Tree-sitter Cgo bindings.
+- [x] **Task 1.3: Tree-sitter AST Extraction Engine.** Implement extraction for Go, JS/TS, and Python with configurable markers, context (`msgctxt`), translator comments (`#.`), and latent variable declarations (`vars: [...]`).
+- [x] **Task 1.4: Dual-Mode POT/PO Generator & Synchronizer.** Implement `verba init` and `verba merge` to manage standard Gettext plurals (Mode A) and Unicode MF2 envelopes with `#, mf2-format` (Mode B).
+- [x] **Task 1.5: MF2 Compiler & Zero-Collision Invariant.** Implement `verba compile` to parse LDML 45+ MF2 syntax, verify 100% hash collision freedom, compile CLDR modulo bytecode, and emit optimized `sMO` binaries with interned string deduplication.
+- [x] **Task 1.6: Static Contract Checker (`verba check`).** Implement compile-time validation asserting all MF2 variables across PO files match source code call-sites.
+- [x] **Task 1.7: Toolchain Test Suite.** Verify roundtrip extraction, POT generation, and `sMO` compilation against test source projects.
 
 ---
 
