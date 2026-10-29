@@ -32,11 +32,11 @@ The project decisions are currently scattered across:
 
 ## Commands you will need
 
-| Purpose          | Command               | Expected on success    |
-| :--------------- | :-------------------- | :--------------------- |
-| Lint Markdown    | `npm run lint:md`     | exit 0, 0 issues found |
-| Format Markdown  | `npm run format:md`   | exit 0                 |
-| Check Git status | `git status`          | clean working tree     |
+| Purpose          | Command             | Expected on success    |
+| :--------------- | :------------------ | :--------------------- |
+| Lint Markdown    | `npm run lint:md`   | exit 0, 0 issues found |
+| Format Markdown  | `npm run format:md` | exit 0                 |
+| Check Git status | `git status`        | clean working tree     |
 
 ## Scope
 

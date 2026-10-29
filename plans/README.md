@@ -15,7 +15,7 @@ These plans are written for autonomous executor subagents with zero prior contex
 | **[003](003-ci-workflow-baseline.md)**             | **Establish GitHub Actions CI Workflow Baseline**            | P2       | S      | 001        | DONE   |
 | **[004](004-smo-golden-binary-fixture.md)**        | **sMO Golden Binary Fixture and Test Vector Generator**      | P1       | M      | 001, 002   | DONE   |
 | **[005](005-go-cli-scaffolding-cross-compile.md)** | **Scaffolding Go CLI Project and Cross-Compilation Harness** | P1       | M      | 001, 002   | DONE   |
-| **[006](006-config-and-discovery-engine.md)**      | **Configuration and Discovery Engine (verba.config.json)**   | P1       | M      | 005        | TODO   |
+| **[006](006-config-and-discovery-engine.md)**      | **Configuration and Discovery Engine (verba.config.json)**   | P1       | M      | 005        | DONE   |
 | **[007](007-treesitter-ast-extractor.md)**         | **Tree-sitter AST Extraction Engine (Go, JS/TS, Python)**    | P1       | L      | 006        | TODO   |
 | **[008](008-dual-mode-po-envelope-sync.md)**       | **Dual-Mode PO/POT Envelope & Catalog Sync (init/merge)**    | P1       | M      | 007        | TODO   |
 | **[009](009-cldr-bytecode-and-smo-compiler.md)**   | **CLDR Modulo Bytecode & sMO Binary Compiler (compile)**     | P1       | L      | 004, 008   | TODO   |

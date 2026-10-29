@@ -15,7 +15,7 @@
 - **Risk**: LOW
 - **Depends on**: plans/005-go-cli-scaffolding-cross-compile.md
 - **Category**: feature
-- **Planned at**: commit `15af752`, 2026-10-29
+- **Planned at**: commit `09e709b`, 2026-10-29
 
 ## Why this matters
 
@@ -303,11 +303,11 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `internal/config/config.go` exists with `Config`, `DefaultConfig`, and `LoadFile`.
-- [ ] `internal/config/discover.go` exists with `DiscoverRoot`.
-- [ ] `internal/config/config_test.go` achieves 100% test pass rate.
-- [ ] `gofmt -l internal/config` returns clean.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `internal/config/config.go` exists with `Config`, `DefaultConfig`, and `LoadFile`.
+- [x] `internal/config/discover.go` exists with `DiscoverRoot`.
+- [x] `internal/config/config_test.go` achieves 100% test pass rate.
+- [x] `gofmt -l internal/config` returns clean.
+- [x] `plans/README.md` status row updated to DONE.
 
 ## STOP conditions
 
