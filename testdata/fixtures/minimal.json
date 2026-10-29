@@ -1,0 +1,36 @@
+{
+  "file": "minimal.smo",
+  "locale": "en_US",
+  "cases": [
+    {
+      "id": "hello_world",
+      "context": "",
+      "args": {},
+      "expected": "Hello, World!"
+    },
+    {
+      "id": "welcome_user",
+      "context": "",
+      "args": {
+        "name": "Alice"
+      },
+      "expected": "Welcome back, Alice!"
+    },
+    {
+      "id": "items_count",
+      "context": "cart",
+      "args": {
+        "count": 1
+      },
+      "expected": "You have 1 item in your cart."
+    },
+    {
+      "id": "items_count",
+      "context": "cart",
+      "args": {
+        "count": 5
+      },
+      "expected": "You have 5 items in your cart."
+    }
+  ]
+}
