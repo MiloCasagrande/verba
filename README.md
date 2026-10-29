@@ -46,6 +46,7 @@ Key architectural decisions are recorded in `docs/decisions/` under the [ADR con
 - **[ADR-002: sMO Binary Format with Pre-compiled Decision Trees](docs/decisions/0002-smo-binary-format-decision-trees.md)**
 - **[ADR-003: Multi-Language Extraction Engine with Tree-sitter & Configurable Markers](docs/decisions/0003-tree-sitter-extraction-configurable-markers.md)**
 - **[ADR-004: Isomorphic Zero-Parser Runtime and Canonical CLDR Rule Tables](docs/decisions/0004-isomorphic-runtime-canonical-cldr.md)**
+- **[ADR-005: Multi-Runtime Architecture and Zero-Copy API Boundaries](docs/decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md)**
 
 ### Specifications
 

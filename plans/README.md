@@ -20,6 +20,11 @@ These plans are written for autonomous executor subagents with zero prior contex
 | **[008](008-dual-mode-po-envelope-sync.md)**       | **Dual-Mode PO/POT Envelope & Catalog Sync (init/merge)**    | P1       | M      | 007        | DONE   |
 | **[009](009-cldr-bytecode-and-smo-compiler.md)**   | **CLDR Modulo Bytecode & sMO Binary Compiler (compile)**     | P1       | L      | 004, 008   | DONE   |
 | **[010](010-static-contract-checker-cli.md)**      | **Static Contract Checker (verba check)**                    | P2       | M      | 007, 008   | DONE   |
+| **[011](011-go-runtime-zero-alloc.md)**            | **Go Zero-Allocation Runtime Reader**                        | P1       | M      | 004, 009   | TODO   |
+| **[012](012-typescript-javascript-runtime.md)**    | **TypeScript/JavaScript Zero-Parser Runtime (<5KB)**         | P1       | M      | 004, 011   | TODO   |
+| **[013](013-python-runtime-memoryview.md)**        | **Python Zero-Parser Runtime (memoryview)**                  | P1       | M      | 004, 011   | TODO   |
+| **[014](014-rust-core-and-wasm-reader.md)**        | **Rust Core Reader (libverba & WebAssembly)**                | P1       | L      | 004, 011   | TODO   |
+| **[015](015-cross-runtime-isomorphism-suite.md)**  | **Cross-Runtime Isomorphism Suite & Empirical Benchmarks**   | P1       | L      | 011-014    | TODO   |
 
 _Status values: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED` (with reason) | `REJECTED` (with reason)_
 
@@ -40,6 +45,15 @@ flowchart TD
     P08 --> P09
     P07 --> P10["Plan 010: Static Contract Checker"]
     P08 --> P10
+    P09 --> P11["Plan 011: Go Zero-Alloc Runtime"]
+    P04 --> P11
+    P11 --> P12["Plan 012: TS/JS Runtime (<5KB)"]
+    P11 --> P13["Plan 013: Python Runtime (memoryview)"]
+    P11 --> P14["Plan 014: Rust Core & Wasm Reader"]
+    P11 --> P15["Plan 015: Isomorphism & Benchmarks"]
+    P12 --> P15
+    P13 --> P15
+    P14 --> P15
 ```
 
 ### Dependency Notes
@@ -53,6 +67,9 @@ flowchart TD
 - **008 requires 007:** PO catalog generation serializes messages extracted from AST call-sites.
 - **009 requires 004 & 008:** The Ahead-of-Time compiler compiles parsed PO catalogs into the 8-byte aligned `sMO` format validated against the Plan 004 golden fixture.
 - **010 requires 007 & 008:** Static checking cross-references extracted AST call-sites against PO entries.
+- **011 requires 004 & 009:** Go runtime parses compiled `sMO` binaries and evaluates embedded CLDR modulo bytecode.
+- **012, 013, 014 require 011:** TS/JS, Python, and Rust runtimes mirror the validated Go zero-allocation runtime semantics and test vectors.
+- **015 requires 011-014:** Cross-runtime isomorphism tests require all 4 runtime implementations to verify bit-for-bit identical output.
 
 ---
 
