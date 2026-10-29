@@ -15,7 +15,7 @@
 - **Risk**: LOW
 - **Depends on**: plans/001-git-init-and-gitignore.md, plans/002-agents-rules-contract.md
 - **Category**: tests
-- **Planned at**: commit `uncommitted`, 2026-10-29
+- **Planned at**: commit `28e54d7`, 2026-10-29
 
 ## Why this matters
 
@@ -168,11 +168,11 @@ Document the expected test assertions for runtime implementations:
 
 ## Done criteria
 
-- [ ] `scripts/generate_golden_smo.py` exists and requires only Python 3 standard library.
-- [ ] `testdata/fixtures/minimal.smo` exists and passes all alignment checks.
-- [ ] `scripts/verify_smo_alignment.py` exists and exits 0 on `minimal.smo`.
-- [ ] `testdata/fixtures/minimal.json` exists with complete test cases.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `scripts/generate_golden_smo.py` exists and requires only Python 3 standard library.
+- [x] `testdata/fixtures/minimal.smo` exists and passes all alignment checks.
+- [x] `scripts/verify_smo_alignment.py` exists and exits 0 on `minimal.smo`.
+- [x] `testdata/fixtures/minimal.json` exists with complete test cases.
+- [x] `plans/README.md` status row updated to DONE.
 
 ## STOP conditions
 
