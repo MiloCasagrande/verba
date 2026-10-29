@@ -15,7 +15,7 @@
 - **Risk**: LOW
 - **Depends on**: plans/001-git-init-and-gitignore.md
 - **Category**: dx
-- **Planned at**: commit `uncommitted`, 2026-10-29
+- **Planned at**: commit `28e54d7`, 2026-10-29
 
 ## Why this matters
 
@@ -117,10 +117,10 @@ npx prettier --write .github/workflows/ci.yml
 
 ## Done criteria
 
-- [ ] `.github/workflows/ci.yml` exists with push and pull_request triggers on `main`.
-- [ ] Workflow contains jobs for checking Prettier and running `npm run lint:md`.
-- [ ] Working tree is clean and changes committed to `advisor/003-ci-baseline`.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `.github/workflows/ci.yml` exists with push and pull_request triggers on `main`.
+- [x] Workflow contains jobs for checking Prettier and running `npm run lint:md`.
+- [x] Working tree is clean and changes committed to `advisor/003-ci-baseline`.
+- [x] `plans/README.md` status row updated to DONE.
 
 ## STOP conditions
 
