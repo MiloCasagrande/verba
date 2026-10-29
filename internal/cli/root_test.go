@@ -195,3 +195,56 @@ func main() {
 		t.Errorf("new message not added during merge: %s", mergedContent)
 	}
 }
+
+func TestCompileCommand(t *testing.T) {
+	tempDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tempDir, "verba.config.json"), []byte(`{"markers": ["t"]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	srcDir := filepath.Join(tempDir, "src")
+	if err := os.MkdirAll(srcDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "main.go"), []byte(`package main
+func main() {
+	_ = t("Hello")
+}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	origDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(origDir)
+
+	if err := os.Chdir(tempDir); err != nil {
+		t.Fatal(err)
+	}
+
+	// Initialize en_US
+	var buf bytes.Buffer
+	rootCmd.SetOut(&buf)
+	rootCmd.SetArgs([]string{"init", "en_US"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("init failed: %v", err)
+	}
+
+	// Run compile
+	buf.Reset()
+	rootCmd.SetOut(&buf)
+	rootCmd.SetArgs([]string{"compile"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("compile failed: %v", err)
+	}
+
+	output := buf.String()
+	if !strings.Contains(output, "verba: compiled 1 locale(s)") {
+		t.Errorf("unexpected output: %q", output)
+	}
+
+	smoPath := filepath.Join(tempDir, "locales", "en_US.smo")
+	if _, err := os.Stat(smoPath); os.IsNotExist(err) {
+		t.Fatalf("expected compiled binary at %s", smoPath)
+	}
+}

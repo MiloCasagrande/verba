@@ -18,7 +18,7 @@ These plans are written for autonomous executor subagents with zero prior contex
 | **[006](006-config-and-discovery-engine.md)**      | **Configuration and Discovery Engine (verba.config.json)**   | P1       | M      | 005        | DONE   |
 | **[007](007-treesitter-ast-extractor.md)**         | **Tree-sitter AST Extraction Engine (Go, JS/TS, Python)**    | P1       | L      | 006        | DONE   |
 | **[008](008-dual-mode-po-envelope-sync.md)**       | **Dual-Mode PO/POT Envelope & Catalog Sync (init/merge)**    | P1       | M      | 007        | DONE   |
-| **[009](009-cldr-bytecode-and-smo-compiler.md)**   | **CLDR Modulo Bytecode & sMO Binary Compiler (compile)**     | P1       | L      | 004, 008   | TODO   |
+| **[009](009-cldr-bytecode-and-smo-compiler.md)**   | **CLDR Modulo Bytecode & sMO Binary Compiler (compile)**     | P1       | L      | 004, 008   | DONE   |
 | **[010](010-static-contract-checker-cli.md)**      | **Static Contract Checker (verba check)**                    | P2       | M      | 007, 008   | TODO   |
 
 _Status values: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED` (with reason) | `REJECTED` (with reason)_

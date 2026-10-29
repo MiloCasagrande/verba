@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MiloCasagrande/verba/internal/compiler"
 	"github.com/MiloCasagrande/verba/internal/config"
 	"github.com/MiloCasagrande/verba/internal/extractor"
 	"github.com/MiloCasagrande/verba/internal/po"
@@ -245,10 +246,92 @@ var checkCmd = &cobra.Command{
 }
 
 var compileCmd = &cobra.Command{
-	Use:   "compile",
+	Use:   "compile [locale]",
 	Short: "Compile PO files into optimized sMO binary bundles",
+	Args:  cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Println("verba: compile command placeholder")
+		root, err := config.DiscoverRoot(".")
+		if err != nil {
+			return fmt.Errorf("discovering project root: %w", err)
+		}
+
+		cfgPath := filepath.Join(root, config.ConfigFileName)
+		cfg, err := config.LoadFile(cfgPath)
+		if err != nil {
+			cfg = config.DefaultConfig()
+		}
+
+		localesDir := filepath.Join(root, cfg.LocalesDir)
+		if _, err := os.Stat(localesDir); os.IsNotExist(err) {
+			return fmt.Errorf("locales directory not found at %s", localesDir)
+		}
+
+		type poTarget struct {
+			poPath  string
+			smoPath string
+			locale  string
+		}
+		var allTargets []poTarget
+
+		entries, err := os.ReadDir(localesDir)
+		if err != nil {
+			return fmt.Errorf("reading locales directory %s: %w", localesDir, err)
+		}
+
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".po") {
+				base := strings.TrimSuffix(entry.Name(), ".po")
+				allTargets = append(allTargets, poTarget{
+					poPath:  filepath.Join(localesDir, entry.Name()),
+					smoPath: filepath.Join(localesDir, base+".smo"),
+					locale:  base,
+				})
+			} else if entry.IsDir() {
+				subPO := filepath.Join(localesDir, entry.Name(), "LC_MESSAGES", "messages.po")
+				if _, err := os.Stat(subPO); err == nil {
+					allTargets = append(allTargets, poTarget{
+						poPath:  subPO,
+						smoPath: filepath.Join(localesDir, entry.Name(), "LC_MESSAGES", "messages.smo"),
+						locale:  entry.Name(),
+					})
+				}
+			}
+		}
+
+		var targets []poTarget
+		if len(args) > 0 {
+			filter := args[0]
+			for _, t := range allTargets {
+				if t.locale == filter {
+					targets = append(targets, t)
+				}
+			}
+			if len(targets) == 0 {
+				return fmt.Errorf("no .po files found matching locale %q in %s", filter, localesDir)
+			}
+		} else {
+			targets = allTargets
+		}
+
+		if len(targets) == 0 {
+			cmd.Println("verba: no .po files found to compile")
+			return nil
+		}
+
+		var summaries []string
+		for _, t := range targets {
+			comp := compiler.NewCompiler(t.locale)
+			if err := comp.CompileFile(t.poPath, t.smoPath); err != nil {
+				return fmt.Errorf("compiling %s to %s: %w", t.poPath, t.smoPath, err)
+			}
+			info, err := os.Stat(t.smoPath)
+			if err != nil {
+				return fmt.Errorf("stat compiled binary %s: %w", t.smoPath, err)
+			}
+			summaries = append(summaries, fmt.Sprintf("%s (%dB)", filepath.Base(t.smoPath), info.Size()))
+		}
+
+		cmd.Printf("verba: compiled %d locale(s): %s\n", len(targets), strings.Join(summaries, ", "))
 		return nil
 	},
 }

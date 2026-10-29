@@ -183,11 +183,11 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `internal/cldr/rules.go` defines compact CLDR modulo bytecode.
-- [ ] `internal/compiler/compiler.go` compiles `.po` files into 8-byte aligned `sMO` binaries.
-- [ ] Output binaries pass `scripts/verify_smo_alignment.py` with 0 errors.
-- [ ] `verba compile` builds valid binaries from project catalogs.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `internal/cldr/rules.go` defines compact CLDR modulo bytecode.
+- [x] `internal/compiler/compiler.go` compiles `.po` files into 8-byte aligned `sMO` binaries.
+- [x] Output binaries pass `scripts/verify_smo_alignment.py` with 0 errors.
+- [x] `verba compile` builds valid binaries from project catalogs.
+- [x] `plans/README.md` status row updated to DONE.
 
 ## STOP conditions
 
