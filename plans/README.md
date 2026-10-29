@@ -20,7 +20,7 @@ These plans are written for autonomous executor subagents with zero prior contex
 | **[008](008-dual-mode-po-envelope-sync.md)**       | **Dual-Mode PO/POT Envelope & Catalog Sync (init/merge)**    | P1       | M      | 007        | DONE   |
 | **[009](009-cldr-bytecode-and-smo-compiler.md)**   | **CLDR Modulo Bytecode & sMO Binary Compiler (compile)**     | P1       | L      | 004, 008   | DONE   |
 | **[010](010-static-contract-checker-cli.md)**      | **Static Contract Checker (verba check)**                    | P2       | M      | 007, 008   | DONE   |
-| **[011](011-go-runtime-zero-alloc.md)**            | **Go Zero-Allocation Runtime Reader**                        | P1       | M      | 004, 009   | TODO   |
+| **[011](011-go-runtime-zero-alloc.md)**            | **Go Zero-Allocation Runtime Reader**                        | P1       | M      | 004, 009   | DONE   |
 | **[012](012-typescript-javascript-runtime.md)**    | **TypeScript/JavaScript Zero-Parser Runtime (<5KB)**         | P1       | M      | 004, 011   | TODO   |
 | **[013](013-python-runtime-memoryview.md)**        | **Python Zero-Parser Runtime (memoryview)**                  | P1       | M      | 004, 011   | TODO   |
 | **[014](014-rust-core-and-wasm-reader.md)**        | **Rust Core Reader (libverba & WebAssembly)**                | P1       | L      | 004, 011   | TODO   |

@@ -27,7 +27,7 @@
 - **Risk**: LOW
 - **Depends on**: plans/004-smo-golden-binary-fixture.md, plans/009-cldr-bytecode-and-smo-compiler.md
 - **Category**: core-architecture
-- **Planned at**: commit `be47953`, 2026-10-29
+- **Planned at**: commit `730c334`, 2026-10-29
 
 ## Commands you will need
 
@@ -125,8 +125,8 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `runtime/go/runtime.go` loads and validates `sMO` binaries without heap reallocations.
-- [ ] Resolves all cases in `testdata/fixtures/minimal.json` against `testdata/fixtures/minimal.smo`.
-- [ ] CLDR modulo bytecode evaluator handles integer and fractional rules correctly.
-- [ ] Benchmarks verify zero allocations on hash lookup hot path.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `runtime/go/runtime.go` loads and validates `sMO` binaries without heap reallocations.
+- [x] Resolves all cases in `testdata/fixtures/minimal.json` against `testdata/fixtures/minimal.smo`.
+- [x] CLDR modulo bytecode evaluator handles integer and fractional rules correctly.
+- [x] Benchmarks verify zero allocations on hash lookup hot path.
+- [x] `plans/README.md` status row updated to DONE.
