@@ -156,12 +156,12 @@ git commit -m "chore: initial repository structure and documentation baseline"
 
 ## Done criteria
 
-- [ ] `.git` directory exists and default branch is `main`.
-- [ ] `.gitignore` exists at repository root with all specified rules.
-- [ ] Initial commit exists containing `README.md`, `package.json`, `docs/`, and config files.
-- [ ] `node_modules/` is not tracked.
-- [ ] `git status` reports working tree clean.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `.git` directory exists and default branch is `main`.
+- [x] `.gitignore` exists at repository root with all specified rules.
+- [x] Initial commit exists containing `README.md`, `package.json`, `docs/`, and config files.
+- [x] `node_modules/` is not tracked.
+- [x] `git status` reports working tree clean.
+- [x] `plans/README.md` status row updated to DONE.
 
 ## STOP conditions
 

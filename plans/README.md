@@ -10,7 +10,7 @@ These plans are written for autonomous executor subagents with zero prior contex
 
 | Plan                                               | Title                                                        | Priority | Effort | Depends on | Status |
 | :------------------------------------------------- | :----------------------------------------------------------- | :------- | :----- | :--------- | :----- |
-| **[001](001-git-init-and-gitignore.md)**           | **Initialize Git Repository and Baseline .gitignore**        | P1       | S      | —          | TODO   |
+| **[001](001-git-init-and-gitignore.md)**           | **Initialize Git Repository and Baseline .gitignore**        | P1       | S      | —          | DONE   |
 | **[002](002-agents-rules-contract.md)**            | **Establish Project Rules and Agent Contract (AGENTS.md)**   | P1       | S      | 001        | TODO   |
 | **[003](003-ci-workflow-baseline.md)**             | **Establish GitHub Actions CI Workflow Baseline**            | P2       | S      | 001        | TODO   |
 | **[004](004-smo-golden-binary-fixture.md)**        | **sMO Golden Binary Fixture and Test Vector Generator**      | P1       | M      | 001, 002   | TODO   |
