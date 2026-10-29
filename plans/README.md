@@ -15,6 +15,11 @@ These plans are written for autonomous executor subagents with zero prior contex
 | **[003](003-ci-workflow-baseline.md)**             | **Establish GitHub Actions CI Workflow Baseline**            | P2       | S      | 001        | DONE   |
 | **[004](004-smo-golden-binary-fixture.md)**        | **sMO Golden Binary Fixture and Test Vector Generator**      | P1       | M      | 001, 002   | DONE   |
 | **[005](005-go-cli-scaffolding-cross-compile.md)** | **Scaffolding Go CLI Project and Cross-Compilation Harness** | P1       | M      | 001, 002   | DONE   |
+| **[006](006-config-and-discovery-engine.md)**      | **Configuration and Discovery Engine (verba.config.json)**   | P1       | M      | 005        | TODO   |
+| **[007](007-treesitter-ast-extractor.md)**         | **Tree-sitter AST Extraction Engine (Go, JS/TS, Python)**    | P1       | L      | 006        | TODO   |
+| **[008](008-dual-mode-po-envelope-sync.md)**       | **Dual-Mode PO/POT Envelope & Catalog Sync (init/merge)**    | P1       | M      | 007        | TODO   |
+| **[009](009-cldr-bytecode-and-smo-compiler.md)**   | **CLDR Modulo Bytecode & sMO Binary Compiler (compile)**     | P1       | L      | 004, 008   | TODO   |
+| **[010](010-static-contract-checker-cli.md)**      | **Static Contract Checker (verba check)**                    | P2       | M      | 007, 008   | TODO   |
 
 _Status values: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED` (with reason) | `REJECTED` (with reason)_
 
@@ -28,6 +33,13 @@ flowchart TD
     P01 --> P03["Plan 003: CI Workflow Baseline"]
     P02 --> P04["Plan 004: sMO Golden Binary Fixture"]
     P02 --> P05["Plan 005: Go CLI Scaffolding"]
+    P05 --> P06["Plan 006: Config & Discovery Engine"]
+    P06 --> P07["Plan 007: Tree-sitter AST Extractor"]
+    P07 --> P08["Plan 008: Dual-Mode PO Envelope & Sync"]
+    P04 --> P09["Plan 009: CLDR Bytecode & sMO Compiler"]
+    P08 --> P09
+    P07 --> P10["Plan 010: Static Contract Checker"]
+    P08 --> P10
 ```
 
 ### Dependency Notes
@@ -36,6 +48,11 @@ flowchart TD
 - **003 requires 001:** Git must be initialized before setting up GitHub Actions workflows.
 - **004 requires 002:** The golden binary generator must adhere to the 32-byte alignment and Little-Endian invariants codified in `AGENTS.md`.
 - **005 requires 002:** Go module creation and CLI command scaffolding must follow the naming, directory, and verification conventions in `AGENTS.md`.
+- **006 requires 005:** Configuration loading requires the Go workspace initialized in Plan 005.
+- **007 requires 006:** Extraction needs project boundary discovery, markers, and glob filters.
+- **008 requires 007:** PO catalog generation serializes messages extracted from AST call-sites.
+- **009 requires 004 & 008:** The Ahead-of-Time compiler compiles parsed PO catalogs into the 8-byte aligned `sMO` format validated against the Plan 004 golden fixture.
+- **010 requires 007 & 008:** Static checking cross-references extracted AST call-sites against PO entries.
 
 ---
 
