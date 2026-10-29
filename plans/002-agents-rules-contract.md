@@ -15,7 +15,7 @@
 - **Risk**: LOW
 - **Depends on**: plans/001-git-init-and-gitignore.md
 - **Category**: dx
-- **Planned at**: commit `uncommitted`, 2026-10-29
+- **Planned at**: commit `28e54d7`, 2026-10-29
 
 ## Why this matters
 
@@ -145,11 +145,11 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `AGENTS.md` exists at repository root with all architectural invariants and verification commands.
-- [ ] `CLAUDE.md` exists and mirrors/links `AGENTS.md`.
-- [ ] `npm run lint:md` passes with 0 errors.
-- [ ] `git status` shows clean commit on `advisor/002-agents-contract` branch or staged for commit.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `AGENTS.md` exists at repository root with all architectural invariants and verification commands.
+- [x] `CLAUDE.md` exists and mirrors/links `AGENTS.md`.
+- [x] `npm run lint:md` passes with 0 errors.
+- [x] `git status` shows clean commit on `advisor/002-agents-contract` branch or staged for commit.
+- [x] `plans/README.md` status row updated to DONE.
 
 ## STOP conditions
 
