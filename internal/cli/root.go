@@ -3,7 +3,10 @@ package cli
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
+	"github.com/MiloCasagrande/verba/internal/config"
+	"github.com/MiloCasagrande/verba/internal/extractor"
 	"github.com/MiloCasagrande/verba/internal/version"
 	"github.com/spf13/cobra"
 )
@@ -33,7 +36,29 @@ var extractCmd = &cobra.Command{
 	Use:   "extract",
 	Short: "Extract translatable strings from source code into a master POT template",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Println("verba: extract command placeholder")
+		root, err := config.DiscoverRoot(".")
+		if err != nil {
+			return fmt.Errorf("discovering project root: %w", err)
+		}
+
+		cfgPath := filepath.Join(root, config.ConfigFileName)
+		cfg, err := config.LoadFile(cfgPath)
+		if err != nil {
+			cfg = config.DefaultConfig()
+		}
+
+		engine := extractor.NewEngine(cfg)
+		messages, err := engine.ExtractProject(root)
+		if err != nil {
+			return fmt.Errorf("extracting messages: %w", err)
+		}
+
+		files := make(map[string]struct{})
+		for _, msg := range messages {
+			files[msg.SourceFile] = struct{}{}
+		}
+
+		cmd.Printf("verba: extracted %d messages across %d files\n", len(messages), len(files))
 		return nil
 	},
 }
