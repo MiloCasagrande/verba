@@ -15,7 +15,7 @@
 - **Risk**: LOW
 - **Depends on**: plans/001-git-init-and-gitignore.md, plans/002-agents-rules-contract.md
 - **Category**: tech-debt
-- **Planned at**: commit `uncommitted`, 2026-10-29
+- **Planned at**: commit `28e54d7`, 2026-10-29
 
 ## Why this matters
 
@@ -267,12 +267,12 @@ test-go:
 
 ## Done criteria
 
-- [ ] `go.mod` exists with module path `github.com/MiloCasagrande/verba`.
-- [ ] `bin/verba` builds successfully without errors.
-- [ ] `./bin/verba --help` displays `extract`, `init`, `merge`, `check`, and `compile`.
-- [ ] Unit tests pass via `go test -v ./...`.
-- [ ] `.github/workflows/ci.yml` includes Go test job.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `go.mod` exists with module path `github.com/MiloCasagrande/verba`.
+- [x] `bin/verba` builds successfully without errors.
+- [x] `./bin/verba --help` displays `extract`, `init`, `merge`, `check`, and `compile`.
+- [x] Unit tests pass via `go test -v ./...`.
+- [x] `.github/workflows/ci.yml` includes Go test job.
+- [x] `plans/README.md` status row updated to DONE.
 
 ## STOP conditions
 

@@ -14,7 +14,7 @@ These plans are written for autonomous executor subagents with zero prior contex
 | **[002](002-agents-rules-contract.md)**            | **Establish Project Rules and Agent Contract (AGENTS.md)**   | P1       | S      | 001        | DONE   |
 | **[003](003-ci-workflow-baseline.md)**             | **Establish GitHub Actions CI Workflow Baseline**            | P2       | S      | 001        | DONE   |
 | **[004](004-smo-golden-binary-fixture.md)**        | **sMO Golden Binary Fixture and Test Vector Generator**      | P1       | M      | 001, 002   | DONE   |
-| **[005](005-go-cli-scaffolding-cross-compile.md)** | **Scaffolding Go CLI Project and Cross-Compilation Harness** | P1       | M      | 001, 002   | TODO   |
+| **[005](005-go-cli-scaffolding-cross-compile.md)** | **Scaffolding Go CLI Project and Cross-Compilation Harness** | P1       | M      | 001, 002   | DONE   |
 
 _Status values: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED` (with reason) | `REJECTED` (with reason)_
 
