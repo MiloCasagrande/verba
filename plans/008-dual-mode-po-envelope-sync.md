@@ -15,7 +15,7 @@
 - **Risk**: LOW
 - **Depends on**: plans/007-treesitter-ast-extractor.md
 - **Category**: feature
-- **Planned at**: commit `15af752`, 2026-10-29
+- **Planned at**: commit `09e709b`, 2026-10-29
 
 ## Why this matters
 
@@ -199,11 +199,11 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `internal/po/serializer.go` generates valid POT/PO files adhering to GNU gettext and ADR-001.
-- [ ] `internal/po/merger.go` synchronizes catalogs without losing existing translations.
-- [ ] `po_test.go` achieves 100% test pass rate.
-- [ ] `verba init` and `verba merge` CLI subcommands function as expected.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `internal/po/serializer.go` generates valid POT/PO files adhering to GNU gettext and ADR-001.
+- [x] `internal/po/merger.go` synchronizes catalogs without losing existing translations.
+- [x] `po_test.go` achieves 100% test pass rate.
+- [x] `verba init` and `verba merge` CLI subcommands function as expected.
+- [x] `plans/README.md` status row updated to DONE.
 
 ## STOP conditions
 
