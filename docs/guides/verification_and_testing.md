@@ -31,15 +31,91 @@ go vet ./...
 | `internal/compiler`  | [`compiler_test.go`](../../internal/compiler/compiler_test.go)    | sMO binary compilation across 9 language families and alignment verification. |
 | `internal/checker`   | [`checker_test.go`](../../internal/checker/checker_test.go)       | Call-site variable verification, undefined variable detection.                |
 | `internal/cli`       | [`root_test.go`](../../internal/cli/root_test.go)                 | Subcommand registration and end-to-end CLI command execution.                 |
+| `runtime/go`         | [`runtime_test.go`](../../runtime/go/runtime_test.go)             | Go zero-allocation reader, CLDR evaluator, BiDi parameter isolation.          |
+| `runtime/js`         | [`runtime.test.ts`](../../runtime/js/test/runtime.test.ts)        | JS/TS TypedArray reader, <5KB bundle, BigUint64Array 8-byte alignment.        |
+| `runtime/python`     | [`test_runtime.py`](../../runtime/python/tests/test_runtime.py)   | Python zero-copy memoryview reader, CLDR operands, stdlib-only.               |
 
 ---
 
-## 2. Zero-Allocation Benchmarks
+## 2. Testing the Multi-Language Runtimes
 
-Verba requires the message lookup hot path to achieve **zero heap allocations** (`0 allocs/op`). In Go, 64-bit composite hashes (`xxhash64(msgctxt + "\x00" + msgid)`) are computed via streaming digests without heap allocating concatenated strings:
+### 2.1 Go Runtime Tests & Zero-Allocation Benchmarks
 
 ```bash
-# Run memory allocation benchmarks
+# Run Go runtime unit tests
+go test -v ./runtime/go/...
+
+# Verify zero heap allocations on message lookup hot paths
+go test -bench=. -benchmem ./runtime/go/...
+```
+
+Expected output:
+
+```text
+BenchmarkHashLookup-11      100000000    10.79 ns/op    0 B/op    0 allocs/op
+BenchmarkStaticLookup-11    100000000    10.87 ns/op    0 B/op    0 allocs/op
+BenchmarkStaticT-11         100000000    10.36 ns/op    0 B/op    0 allocs/op
+```
+
+> [!NOTE]
+> `0 B/op` and `0 allocs/op` confirm that no temporary strings or buffers are allocated on the garbage-collected heap during hash computation or static string lookups.
+
+### 2.2 TypeScript / JavaScript Runtime Tests & Bundle Size Gate
+
+```bash
+# Run JS runtime tests (Node.js test runner)
+npm test --prefix runtime/js
+
+# Build and verify bundle size limit (< 5KB gzipped)
+npm run build --prefix runtime/js
+```
+
+Expected output:
+
+```text
+✔ Golden minimal.smo fixture matches minimal.json assertions
+✔ Fallback resolution
+✔ Header validation and alignment enforcement
+✔ CLDR evaluator logic against embedded bytecode
+✔ xxHash64 bit-for-bit parity with Go and Python
+✔ BiDi parameter isolation in RTL or FlagBiDiAuto
+Minified bundle size: 10,343 bytes
+Gzipped bundle size:  4,115 bytes (Limit: 5,120 bytes)
+[PASS] Bundle is strictly < 5KB (4115 <= 5120)
+```
+
+### 2.3 Python Runtime Tests
+
+```bash
+# Run Python runtime tests (standard library unittest)
+python3 -m unittest discover -s runtime/python/tests -p 'test_*.py' -v
+```
+
+Expected output:
+
+```text
+test_bidi_parameter_isolation ... ok
+test_cldr_evaluator_logic ... ok
+test_fallback_resolution ... ok
+test_from_file_and_load_file ... ok
+test_golden_minimal_smo_matches_minimal_json ... ok
+test_header_validation_and_alignment ... ok
+test_kwargs_and_options ... ok
+test_lookup_static ... ok
+test_xxhash64_bit_for_bit_parity ... ok
+
+Ran 9 tests in 0.002s
+OK
+```
+
+---
+
+## 3. Compiler Zero-Allocation Benchmarks
+
+Verba requires the compiler's hash computation to achieve **zero heap allocations** (`0 allocs/op`). In Go, 64-bit composite hashes (`xxhash64(msgctxt + "\x00" + msgid)`) are computed via streaming digests without heap allocating concatenated strings:
+
+```bash
+# Run compiler memory allocation benchmarks
 go test -bench=. -benchmem ./internal/compiler/...
 ```
 
@@ -49,12 +125,9 @@ Expected output:
 BenchmarkHashStreaming-11    92451111    13.56 ns/op    0 B/op    0 allocs/op
 ```
 
-> [!NOTE]
-> `0 B/op` and `0 allocs/op` confirm that no temporary strings or buffers are allocated on the garbage-collected heap during hash computation.
-
 ---
 
-## 3. Verifying `sMO` Binary Alignment Invariants
+## 4. Verifying `sMO` Binary Alignment Invariants
 
 As specified in [ADR-002](../decisions/0002-smo-binary-format-decision-trees.md) and [`docs/specs/data_model_and_format.md`](../specs/data_model_and_format.md), every `.smo` binary must satisfy strict architectural invariants:
 
@@ -120,7 +193,7 @@ Sample output:
 
 ---
 
-## 4. Regenerating the Golden Reference Fixture
+## 5. Regenerating the Golden Reference Fixture
 
 The repository includes a deterministic reference generator (`scripts/generate_golden_smo.py`) using only Python standard library `struct` (zero external dependencies):
 
@@ -136,7 +209,7 @@ The expected test cases and resolution assertions are documented in [`testdata/f
 
 ---
 
-## 5. Static Contract Verification (`verba check`)
+## 6. Static Contract Verification (`verba check`)
 
 To verify that your translation files contain no missing or misnamed variables:
 
@@ -150,7 +223,7 @@ To verify that your translation files contain no missing or misnamed variables:
 
 ---
 
-## 6. Documentation Formatting & Linting
+## 7. Documentation Formatting & Linting
 
 All documentation adheres to Markdownlint and Prettier standards:
 

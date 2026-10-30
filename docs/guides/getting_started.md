@@ -272,7 +272,103 @@ When source code changes (new strings added, existing strings modified), update 
 
 ---
 
-## 5. Next Steps
+## 5. Consuming Translations at Runtime
+
+Once `.smo` binaries are compiled, applications resolve translations using zero-parser native runtimes. All runtimes share the exact same 64-bit hashing, embedded CLDR modulo evaluation, and 3-tier fallback resolution.
+
+### 5.1 Go Runtime (`runtime/go`)
+
+The Go runtime provides zero heap allocations (`0 allocs/op`) on the translation lookup hot path.
+
+```go
+package main
+
+import (
+  "fmt"
+  "log"
+
+  verba "github.com/MiloCasagrande/verba/runtime/go"
+)
+
+func main() {
+  // 1. Load compiled sMO binary (zero-copy view)
+  catalog, err := verba.LoadFile("locales/it.smo")
+  if err != nil {
+    log.Fatalf("failed to load translations: %v", err)
+  }
+
+  // 2. Static message lookup (0 allocs/op)
+  greeting := catalog.T("hello_world")
+  fmt.Println(greeting) // "Ciao, Mondo!"
+
+  // 3. Parameterized message
+  welcome := catalog.T("welcome_user", verba.Args{"name": "Alice"})
+  fmt.Println(welcome) // "Bentornata, Alice!"
+
+  // 4. Plural selection with context (evaluates embedded CLDR modulo bytecode)
+  cartMsg := catalog.T("items_count", verba.Args{"count": 5}, verba.Context("cart"))
+  fmt.Println(cartMsg) // "Hai 5 articoli nel tuo carrello."
+
+  // 5. Multi-locale runtime manager
+  rt := verba.NewRuntime()
+  rt.AddCatalog(catalog)
+  rt.SetActiveLocale("it")
+  fmt.Println(rt.T("hello_world"))
+}
+```
+
+### 5.2 TypeScript / JavaScript Runtime (`@verba/runtime`)
+
+The JS/TS client runtime weighs strictly **<5KB** gzipped with zero external dependencies. It operates directly over `ArrayBuffer` views:
+
+```typescript
+import { VerbaRuntime } from "@verba/runtime";
+import * as fs from "node:fs";
+
+// Node.js: read buffer
+const buffer = fs.readFileSync("locales/it.smo").buffer;
+
+// Browser: fetch ArrayBuffer
+// const res = await fetch("/locales/it.smo");
+// const buffer = await res.arrayBuffer();
+
+// Initialize zero-parser runtime
+const verba = new VerbaRuntime(buffer, "it");
+
+// 1. Static lookup
+console.log(verba.t("hello_world")); // "Ciao, Mondo!"
+
+// 2. Interpolation
+console.log(verba.t("welcome_user", { name: "Alice" })); // "Bentornata, Alice!"
+
+// 3. Plural selection with context
+console.log(verba.t("items_count", { count: 3 }, { context: "cart" })); // "Hai 3 articoli nel tuo carrello."
+```
+
+### 5.3 Python Runtime (`verba`)
+
+The Python runtime uses `memoryview` binary slicing with zero third-party dependencies (standard library only):
+
+```python
+from verba import Verba
+
+# Load compiled binary into zero-copy memoryview
+v = Verba.from_file("locales/it.smo", default_locale="it")
+
+# 1. Static lookup
+print(v.t("hello_world")) # "Ciao, Mondo!"
+
+# 2. Interpolation
+print(v.t("welcome_user", {"name": "Alice"})) # "Bentornata, Alice!"
+
+# 3. Dynamic plural selector with context
+print(v.t("items_count", {"count": 4}, context="cart")) # "Hai 4 articoli nel tuo carrello."
+```
+
+---
+
+## 6. Next Steps
 
 - Consult [Verification and Testing](verification_and_testing.md) to inspect binary layouts, run zero-allocation benchmarks, and test alignment invariants.
 - Read [ADR-001: PO Envelope with MF2 Syntax](../decisions/0001-po-envelope-with-mf2-syntax.md) and [ADR-002: sMO Binary Format](../decisions/0002-smo-binary-format-decision-trees.md) for architectural details.
+- Review [ADR-005: Multi-Runtime Architecture](../decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md) for runtime invariants.

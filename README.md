@@ -29,7 +29,31 @@ go build -o bin/verba ./cmd/verba
 ./bin/verba compile
 ```
 
-See the [Getting Started Guide](docs/guides/getting_started.md) for full configuration, marker annotation, and workflow examples.
+### Consuming Translations
+
+Once compiled, load and resolve translations using any of the zero-parser runtimes:
+
+```go
+// Go (0 allocs/op on hot path)
+cat, _ := verba.LoadFile("locales/it.smo")
+msg := cat.T("items_count", verba.Args{"count": 5}, verba.Context("cart"))
+```
+
+```typescript
+// TypeScript / JavaScript (<5KB gzipped)
+import { VerbaRuntime } from "@verba/runtime";
+const verba = new VerbaRuntime(buffer, "it");
+const msg = verba.t("items_count", { count: 5 }, { context: "cart" });
+```
+
+```python
+# Python (zero-copy memoryview)
+from verba import Verba
+v = Verba.from_file("locales/it.smo", default_locale="it")
+msg = v.t("items_count", {"count": 5}, context="cart")
+```
+
+See the [Getting Started Guide](docs/guides/getting_started.md) for full configuration, marker annotation, and runtime examples.
 
 ## Project Documentation Index
 
