@@ -22,7 +22,7 @@ These plans are written for autonomous executor subagents with zero prior contex
 | **[010](010-static-contract-checker-cli.md)**      | **Static Contract Checker (verba check)**                    | P2       | M      | 007, 008   | DONE   |
 | **[011](011-go-runtime-zero-alloc.md)**            | **Go Zero-Allocation Runtime Reader**                        | P1       | M      | 004, 009   | DONE   |
 | **[012](012-typescript-javascript-runtime.md)**    | **TypeScript/JavaScript Zero-Parser Runtime (<5KB)**         | P1       | M      | 004, 011   | DONE   |
-| **[013](013-python-runtime-memoryview.md)**        | **Python Zero-Parser Runtime (memoryview)**                  | P1       | M      | 004, 011   | TODO   |
+| **[013](013-python-runtime-memoryview.md)**        | **Python Zero-Parser Runtime (memoryview)**                  | P1       | M      | 004, 011   | DONE   |
 | **[014](014-rust-core-and-wasm-reader.md)**        | **Rust Core Reader (libverba & WebAssembly)**                | P1       | L      | 004, 011   | TODO   |
 | **[015](015-cross-runtime-isomorphism-suite.md)**  | **Cross-Runtime Isomorphism Suite & Empirical Benchmarks**   | P1       | L      | 011-014    | TODO   |
 

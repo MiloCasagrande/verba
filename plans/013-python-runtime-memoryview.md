@@ -106,7 +106,7 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `runtime/python/verba/` is an installable Python package.
-- [ ] Matches all expected outputs in `minimal.json` when running against `minimal.smo`.
-- [ ] Operates with zero third-party dependencies in standard library.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `runtime/python/verba/` is an installable Python package.
+- [x] Matches all expected outputs in `minimal.json` when running against `minimal.smo`.
+- [x] Operates with zero third-party dependencies in standard library.
+- [x] `plans/README.md` status row updated to DONE.
