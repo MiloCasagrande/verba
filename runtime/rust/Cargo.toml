@@ -1,0 +1,16 @@
+[package]
+name = "verba"
+version = "0.1.0"
+edition = "2021"
+description = "High-precision, zero-parser localization runtime for sMO binaries"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/MiloCasagrande/verba"
+keywords = ["i18n", "l10n", "localization", "messageformat", "cldr"]
+categories = ["internationalization", "no-std"]
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+
+[dev-dependencies]
