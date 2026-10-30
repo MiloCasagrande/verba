@@ -25,8 +25,8 @@ _Objective: Build the cross-compiled Go CLI, the extraction engine, and the bina
 _Objective: Implement native and compiled client/server runtimes, verify bit-for-bit isomorphism, and benchmark native vs Rust/Wasm._
 
 - [ ] **Task 2.1: Canonical CLDR Bytecode Evaluator.** Implement the lightweight modulo condition matcher for cardinal and ordinal rules.
-- [ ] **Task 2.2: JavaScript/TypeScript Runtime (Node.js & Browser).** Implement the zero-parser native client library (<5KB minified/gzipped) using `BigUint64Array` over 8-byte-aligned buffers with BiDi isolation.
-- [ ] **Task 2.3: Go Runtime (Zero-Allocation).** Implement the native Go reader using streaming hashing (`xxhash.Digest` / stack buffers) and zero-copy memory mapping (`mmap`).
+- [x] **Task 2.2: JavaScript/TypeScript Runtime (Node.js & Browser).** Implement the zero-parser native client library (<5KB minified/gzipped) using `BigUint64Array` over 8-byte-aligned buffers with BiDi isolation.
+- [x] **Task 2.3: Go Runtime (Zero-Allocation).** Implement the native Go reader using streaming hashing (`xxhash.Digest` / stack buffers) and zero-copy memory mapping (`mmap`).
 - [ ] **Task 2.4: Python Runtime.** Implement the native typed Python reader with `memoryview` binary slicing.
 - [ ] **Task 2.5: Rust/C Core Reference Reader (`libverba`).** Implement the zero-copy Rust/C reader for C-like languages and WebAssembly compilation.
 - [ ] **Task 2.6: Empirical Benchmark (Native vs. Rust/Wasm).** Measure native JS vs Rust-Wasm in the browser and native Go/Python vs C-FFI to select the fastest implementation per ecosystem.
