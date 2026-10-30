@@ -104,7 +104,7 @@ Welcome to **Verba** (_Words, everywhere_). This document defines the engineerin
 Before concluding any task or PR, run the following verification gates:
 
 - **Lint Markdown Docs**: `npm run lint:md` (Must exit 0 with 0 errors)
-- **Format Markdown Docs**: `npm run prettify:md` (Must exit 0)
+- **Format Markdown Docs**: `npm run format:md` (Must exit 0)
 - **Go Tests (when available)**: `go test -v ./...`
 - **Go Zero-Allocation Benchmarks**: `go test -bench=. -benchmem ./...`
 
@@ -132,7 +132,7 @@ ln -s AGENTS.md CLAUDE.md
 ### Step 3: Run Markdown Linter and Formatter
 
 ```bash
-npm run prettify:md
+npm run format:md
 npm run lint:md
 ```
 

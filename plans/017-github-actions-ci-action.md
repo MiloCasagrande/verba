@@ -102,7 +102,7 @@ Update `.github/workflows/ci.yml` to include a `verba-check` job using the local
 ### Step 4: REFACTOR & Format
 
 ```bash
-npm run prettify:md
+npm run format:md
 npm run lint:md
 ```
 

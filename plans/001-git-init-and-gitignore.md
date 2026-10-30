@@ -34,11 +34,11 @@ The project root currently contains:
 
 ## Commands you will need
 
-| Purpose         | Command               | Expected on success           |
-| :-------------- | :-------------------- | :---------------------------- |
-| Check status    | `git status`          | exit 0, reports active branch |
-| Lint Markdown   | `npm run lint:md`     | exit 0, 0 issues found        |
-| Format Markdown | `npm run prettify:md` | exit 0                        |
+| Purpose         | Command             | Expected on success           |
+| :-------------- | :------------------ | :---------------------------- |
+| Check status    | `git status`        | exit 0, reports active branch |
+| Lint Markdown   | `npm run lint:md`   | exit 0, 0 issues found        |
+| Format Markdown | `npm run format:md` | exit 0                        |
 
 ## Scope
 

@@ -102,7 +102,7 @@ Create `scripts/benchmark_runtimes.sh` to measure:
 ### Step 5: REFACTOR & Format
 
 ```bash
-npm run prettify:md
+npm run format:md
 npm run lint:md
 ```
 

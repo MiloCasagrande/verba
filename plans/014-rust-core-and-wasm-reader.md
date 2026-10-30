@@ -104,7 +104,7 @@ make -C runtime/core test
 ### Step 4: REFACTOR & Format
 
 ```bash
-npm run prettify:md
+npm run format:md
 npm run lint:md
 ```
 

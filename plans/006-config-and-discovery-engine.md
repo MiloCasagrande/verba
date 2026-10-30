@@ -291,7 +291,7 @@ go test -v ./internal/config/...
 
 ```bash
 gofmt -w internal/config/
-npm run prettify:md
+npm run format:md
 npm run lint:md
 ```
 

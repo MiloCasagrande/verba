@@ -112,7 +112,7 @@ npm run build --prefix runtime/js
 ### Step 5: REFACTOR & Format
 
 ```bash
-npm run prettify:md
+npm run format:md
 npm run lint:md
 ```
 

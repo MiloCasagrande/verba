@@ -100,7 +100,7 @@ python3 -m unittest discover runtime/python/tests
 ### Step 4: REFACTOR & Format
 
 ```bash
-npm run prettify:md
+npm run format:md
 npm run lint:md
 ```
 

@@ -100,7 +100,7 @@ cargo test --manifest-path runtime/rust/Cargo.toml
 
 ```bash
 cargo fmt --manifest-path runtime/rust/Cargo.toml
-npm run prettify:md
+npm run format:md
 npm run lint:md
 ```
 

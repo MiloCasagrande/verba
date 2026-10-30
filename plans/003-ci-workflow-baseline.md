@@ -26,7 +26,7 @@ Currently, all quality gates (markdown linting, formatting validation, and futur
 - Root contains `package.json` with scripts:
   - `lint:md`: `markdownlint-cli2 '**/*.md'`
   - `format:md`: `prettier --write '**/*.md'`
-  - `prettify:md`: `prettier --write '**/*.md'`
+  - `format:md`: `prettier --write '**/*.md'`
 - There is no `.github/` directory.
 
 ## Commands you will need

@@ -187,7 +187,7 @@ go build -o bin/verba ./cmd/verba
 
 ```bash
 gofmt -w internal/po/ internal/cli/
-npm run prettify:md
+npm run format:md
 npm run lint:md
 ```
 

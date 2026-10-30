@@ -119,7 +119,7 @@ go test -bench=. -benchmem ./runtime/go/...
 
 ```bash
 gofmt -w runtime/go/
-npm run prettify:md
+npm run format:md
 npm run lint:md
 ```
 

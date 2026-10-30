@@ -334,8 +334,6 @@ npx prettier --check "**/*.md"
 
 # Automatically format all markdown files
 npm run format:md
-# or
-npm run prettify:md
 
 # Run markdownlint checks
 npm run lint:md
