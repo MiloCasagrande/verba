@@ -103,6 +103,7 @@ Key architectural decisions are recorded in `docs/decisions/` under the [ADR con
 - **[ADR-003: Multi-Language Extraction Engine with Tree-sitter & Configurable Markers](docs/decisions/0003-tree-sitter-extraction-configurable-markers.md)**
 - **[ADR-004: Isomorphic Zero-Parser Runtime and Canonical CLDR Rule Tables](docs/decisions/0004-isomorphic-runtime-canonical-cldr.md)**
 - **[ADR-005: Multi-Runtime Architecture and Zero-Copy API Boundaries](docs/decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md)**
+- **[ADR-006: Over-The-Air (OTA) CDN Distribution via Off-Main-Thread Worker Loader](docs/decisions/0006-ota-cdn-distribution-worker-loader.md)**
 
 ### Specifications
 
@@ -112,6 +113,7 @@ Key architectural decisions are recorded in `docs/decisions/` under the [ADR con
 4. **[Extraction Engine](docs/specs/extraction_engine.md)**: Specifies the `verba` CLI lifecycle (`extract`, `init`, `merge`, `compile`, `check`) and two-stage unrolling pipeline.
 5. **[Architecture Comparison](docs/specs/architecture_comparison.md)**: Comparative evaluation between custom PEL and adopted MF2 + PO models.
 6. **[Runtime Benchmarks](docs/specs/runtime_benchmarks.md)**: Empirical latency, throughput, and memory allocation metrics across Go, C, Rust, JS/TS, and Python.
+7. **[Over-The-Air Distribution & Worker Runtime](docs/specs/ota_distribution_and_worker_runtime.md)**: Specifies the `verba manifest` pipeline, cryptographic signing, Web Worker caching, and reactive framework bindings.
 
 ### Plans & Roadmap
 

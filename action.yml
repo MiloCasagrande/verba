@@ -1,0 +1,32 @@
+name: "Verba Localization Action"
+description: "Automated extraction, template synchronization verification, and static contract checking for Verba sMO localization."
+author: "Milo Casagrande"
+branding:
+  icon: "globe"
+  color: "blue"
+
+inputs:
+  working-directory:
+    description: "Path to root directory containing verba.config.json"
+    required: false
+    default: "."
+  strict:
+    description: "Whether to fail CI if messages.pot is out of sync with source code"
+    required: false
+    default: "true"
+  compile:
+    description: "Whether to compile .smo binary bundles during CI"
+    required: false
+    default: "true"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run Verba CI Checks
+      shell: bash
+      env:
+        VERBA_WORKING_DIR: ${{ inputs.working-directory }}
+        VERBA_STRICT: ${{ inputs.strict }}
+        VERBA_COMPILE: ${{ inputs.compile }}
+      run: |
+        "${{ github.action_path }}/scripts/run_ci_checks.sh"

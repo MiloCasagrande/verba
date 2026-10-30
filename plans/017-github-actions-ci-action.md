@@ -108,7 +108,7 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `action.yml` defined and tested locally.
-- [ ] Contract violations and out-of-sync POT detected accurately.
-- [ ] Added to `.github/workflows/ci.yml`.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `action.yml` defined and tested locally.
+- [x] Contract violations and out-of-sync POT detected accurately.
+- [x] Added to `.github/workflows/ci.yml`.
+- [x] `plans/README.md` status row updated to DONE.
