@@ -39,9 +39,27 @@ cat, _ := verba.LoadFile("locales/it.smo")
 msg := cat.T("items_count", verba.Args{"count": 5}, verba.Context("cart"))
 ```
 
-```typescript
-// TypeScript / JavaScript (<5KB gzipped)
+```javascript
+// Pure JavaScript (Node.js ESM or Browser)
 import { VerbaRuntime } from "@verba/runtime";
+const verba = new VerbaRuntime(buffer, "it");
+const msg = verba.t("items_count", { count: 5 }, { context: "cart" });
+```
+
+```javascript
+// Pure JavaScript (CommonJS)
+const { VerbaRuntime } = require("@verba/runtime");
+const verba = new VerbaRuntime(buffer, "it");
+const msg = verba.t("items_count", { count: 5 }, { context: "cart" });
+```
+
+```typescript
+// TypeScript (typed)
+import {
+  VerbaRuntime,
+  type VerbaArgs,
+  type VerbaOptions,
+} from "@verba/runtime";
 const verba = new VerbaRuntime(buffer, "it");
 const msg = verba.t("items_count", { count: 5 }, { context: "cart" });
 ```

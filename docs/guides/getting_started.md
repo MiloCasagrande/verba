@@ -89,9 +89,14 @@ Use any configured marker function (such as `t()`):
 msg := t("Welcome to our service!")
 ```
 
-```typescript
-// TypeScript / JavaScript
+```javascript
+// Pure JavaScript
 const greeting = t("Welcome to our service!");
+```
+
+```typescript
+// TypeScript
+const greeting: string = t("Welcome to our service!");
 ```
 
 ```python
@@ -317,32 +322,83 @@ func main() {
 }
 ```
 
-### 5.2 TypeScript / JavaScript Runtime (`@verba/runtime`)
+### 5.2 JavaScript and TypeScript Runtime (`@verba/runtime`)
 
-The JS/TS client runtime weighs strictly **<5KB** gzipped with zero external dependencies. It operates directly over `ArrayBuffer` views:
+The client/server runtime weighs strictly **<5KB** gzipped with zero external dependencies. It operates directly over `ArrayBuffer` views without deserialization or AST evaluation. Both pure JavaScript and TypeScript are first-class targets.
 
-```typescript
+#### Pure JavaScript (Node.js ESM)
+
+```javascript
 import { VerbaRuntime } from "@verba/runtime";
 import * as fs from "node:fs";
 
-// Node.js: read buffer
+// 1. Read binary into ArrayBuffer
 const buffer = fs.readFileSync("locales/it.smo").buffer;
 
-// Browser: fetch ArrayBuffer
-// const res = await fetch("/locales/it.smo");
-// const buffer = await res.arrayBuffer();
-
-// Initialize zero-parser runtime
+// 2. Initialize runtime
 const verba = new VerbaRuntime(buffer, "it");
 
-// 1. Static lookup
+// 3. Static string
 console.log(verba.t("hello_world")); // "Ciao, Mondo!"
 
-// 2. Interpolation
+// 4. Interpolation
 console.log(verba.t("welcome_user", { name: "Alice" })); // "Bentornata, Alice!"
 
-// 3. Plural selection with context
+// 5. Dynamic selector with context
 console.log(verba.t("items_count", { count: 3 }, { context: "cart" })); // "Hai 3 articoli nel tuo carrello."
+```
+
+#### Pure JavaScript (Node.js CommonJS)
+
+```javascript
+const { VerbaRuntime } = require("@verba/runtime");
+const fs = require("node:fs");
+
+const buffer = fs.readFileSync("locales/it.smo").buffer;
+const verba = new VerbaRuntime(buffer, "it");
+
+console.log(verba.t("hello_world"));
+console.log(verba.t("welcome_user", { name: "Alice" }));
+```
+
+#### Pure JavaScript (Vanilla Browser)
+
+```html
+<script type="module">
+  import { VerbaRuntime } from "./dist/index.js";
+
+  // Fetch compiled binary
+  const res = await fetch("/locales/it.smo");
+  const buffer = await res.arrayBuffer();
+
+  // Initialize runtime
+  const verba = new VerbaRuntime(buffer, "it");
+
+  // Render localized string with zero hydration delay
+  document.getElementById("greeting").textContent = verba.t("welcome_user", {
+    name: "Alice",
+  });
+</script>
+```
+
+#### TypeScript (with Types)
+
+```typescript
+import {
+  VerbaRuntime,
+  type VerbaArgs,
+  type VerbaOptions,
+} from "@verba/runtime";
+import * as fs from "node:fs";
+
+const buffer: ArrayBuffer = fs.readFileSync("locales/it.smo").buffer;
+const verba = new VerbaRuntime(buffer, "it");
+
+const args: VerbaArgs = { count: 3 };
+const opts: VerbaOptions = { context: "cart" };
+
+const message: string = verba.t("items_count", args, opts);
+console.log(message);
 ```
 
 ### 5.3 Python Runtime (`verba`)
