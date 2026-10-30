@@ -12,6 +12,8 @@ yarn-error.log*
 # Go / Binaries
 bin/
 dist/
+*.o
+*.a
 *.exe
 *.dll
 *.so
@@ -21,6 +23,7 @@ dist/
 /verba
 liblexi*
 libverba*
+test_runtime
 
 # Rust / Target
 target/
