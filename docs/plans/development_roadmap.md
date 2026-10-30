@@ -39,7 +39,7 @@ _Objective: Implement native and compiled client/server runtimes, verify bit-for
 
 _Objective: Seamless integration into modern full-stack workflows._
 
-- [ ] **Task 3.1: Web Framework Integrations.** Provide plugins/middlewares for React/Next.js, Vue/Nuxt, and Go `html/template` / templ.
+- [x] **Task 3.1: Web Framework Integrations.** Provide plugins/middlewares for React/Next.js, Vue/Nuxt, and Go `html/template` / templ.
 - [ ] **Task 3.2: CI/CD GitHub Action.** Publish `verba-action` to automate string extraction and check for missing translations during PRs.
 - [ ] **Task 3.3: Developer Guides & Integration Samples.** Create example full-stack projects showing Go/SSR + Browser hydration with zero flicker.
 - [ ] **Task 3.4: Optional AI Translation Plugin.** Implement optional `verba translate --draft` CI plugin for automated MF2 drafting.

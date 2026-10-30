@@ -23,3 +23,21 @@ export {
 export type { Instruction, CLDROperands } from "./cldr.js";
 
 export { xxhash64, hashKey } from "./xxhash.js";
+
+export {
+  VerbaContext,
+  VerbaProvider,
+  useVerba,
+  T,
+} from "./react.js";
+export type {
+  VerbaContextValue,
+  VerbaProviderProps,
+  TProps,
+} from "./react.js";
+
+export {
+  VerbaTextElement,
+  setDefaultCatalog,
+  registerVerbaElement,
+} from "./dom.js";

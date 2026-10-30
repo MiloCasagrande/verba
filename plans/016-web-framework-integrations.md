@@ -127,7 +127,7 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] Go HTTP middleware and template FuncMap fully tested and passing.
-- [ ] React integration working for both pure JS and TS.
-- [ ] Custom Element `<verba-text>` operational for vanilla HTML.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] Go HTTP middleware and template FuncMap fully tested and passing.
+- [x] React integration working for both pure JS and TS.
+- [x] Custom Element `<verba-text>` operational for vanilla HTML.
+- [x] `plans/README.md` status row updated to DONE.
