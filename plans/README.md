@@ -26,6 +26,10 @@ These plans are written for autonomous executor subagents with zero prior contex
 | **[014](014-rust-core-and-wasm-reader.md)**        | **Native C Core Reader (libverba & C-FFI)**                  | P1       | M      | 004, 011   | DONE   |
 | **[014b](014b-rust-runtime-crate.md)**             | **Rust Zero-Copy Runtime Crate**                             | P1       | M      | 004, 011   | DONE   |
 | **[015](015-cross-runtime-isomorphism-suite.md)**  | **Cross-Runtime Isomorphism Suite & Empirical Benchmarks**   | P1       | L      | 011-014    | DONE   |
+| **[016](016-web-framework-integrations.md)**       | **Web Framework Integrations & Template Bindings**           | P1       | M      | 011, 012   | TODO   |
+| **[017](017-github-actions-ci-action.md)**         | **GitHub Actions CI Action (verba-action)**                  | P1       | S      | 005, 010   | TODO   |
+| **[018](018-integration-samples-and-guides.md)**   | **End-to-End Integration Samples & Zero-Flicker SSR**        | P1       | M      | 011, 016   | TODO   |
+| **[019](019-ai-translation-drafting-plugin.md)**   | **AI Translation Drafting Tool (verba translate --draft)**   | P2       | M      | 008, 010   | TODO   |
 
 _Status values: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED` (with reason) | `REJECTED` (with reason)_
 
@@ -55,6 +59,12 @@ flowchart TD
     P12 --> P15
     P13 --> P15
     P14 --> P15
+    P11 --> P16["Plan 016: Web Framework Integrations"]
+    P12 --> P16
+    P10 --> P17["Plan 017: GitHub Actions CI Action"]
+    P16 --> P18["Plan 018: Full-Stack SSR Samples"]
+    P08 --> P19["Plan 019: AI Translation Drafting"]
+    P10 --> P19
 ```
 
 ### Dependency Notes
