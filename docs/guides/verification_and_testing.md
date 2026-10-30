@@ -34,6 +34,10 @@ go vet ./...
 | `runtime/go`         | [`runtime_test.go`](../../runtime/go/runtime_test.go)             | Go zero-allocation reader, CLDR evaluator, BiDi parameter isolation.          |
 | `runtime/js`         | [`runtime.test.ts`](../../runtime/js/test/runtime.test.ts)        | JS/TS TypedArray reader, <5KB bundle, BigUint64Array 8-byte alignment.        |
 | `runtime/python`     | [`test_runtime.py`](../../runtime/python/tests/test_runtime.py)   | Python zero-copy memoryview reader, CLDR operands, stdlib-only.               |
+| `runtime/core`       | [`test_runtime.c`](../../runtime/core/tests/test_runtime.c)       | Native C core reader, alignment validation, thread-local buffer resolution.   |
+| `runtime/rust`       | [`test_runtime.rs`](../../runtime/rust/tests/test_runtime.rs)     | Rust zero-copy reader, CLDR evaluation, xxHash64 bit parity.                  |
+| `tests/isomorphism`  | [`verify_isomorphism.py`](../../tests/verify_isomorphism.py)      | Cross-runtime 100% bit-for-bit parity harness across Go, JS, Python, Rust, C. |
+| `tests/ci`           | [`test_ci_action.sh`](../../tests/test_ci_action.sh)              | Local integration verification of `verba-action` composite GitHub Action.     |
 
 ---
 
@@ -106,6 +110,103 @@ test_xxhash64_bit_for_bit_parity ... ok
 
 Ran 9 tests in 0.002s
 OK
+```
+
+### 2.4 Native C Runtime Tests (`runtime/core`)
+
+```bash
+# Build static & dynamic libraries and run C test runner
+make -C runtime/core test
+```
+
+Expected output:
+
+```text
+Running test_golden_minimal_smo_assertions... PASS
+Running test_header_validation_and_alignment... PASS
+Running test_cldr_evaluator_logic... PASS
+Running test_xxhash64_bit_for_bit_parity... PASS
+Running test_thread_local_and_custom_buffer_resolution... PASS
+[SUCCESS] All C runtime tests passed!
+```
+
+### 2.5 Rust Runtime Tests (`runtime/rust`)
+
+```bash
+# Run unit & integration tests
+cargo test --manifest-path runtime/rust/Cargo.toml
+```
+
+Expected output:
+
+```text
+running 7 tests
+test tests::test_header_validation_and_alignment ... ok
+test tests::test_golden_minimal_smo_assertions ... ok
+test tests::test_cldr_evaluator_logic ... ok
+test tests::test_xxhash64_bit_for_bit_parity ... ok
+test tests::test_fallback_resolution ... ok
+test tests::test_bidi_parameter_isolation ... ok
+test tests::test_from_file_and_owned_catalog ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+```
+
+### 2.6 Cross-Runtime Isomorphism Verification Suite
+
+To verify **100% bit-for-bit output isomorphism** across all 5 runtimes (Go, JS/TS, Python, C, Rust), Verba includes an automated harness that evaluates identical test vectors across all implementations:
+
+```bash
+python3 tests/verify_isomorphism.py
+```
+
+Expected output:
+
+```text
+======================================================================
+Verba Multi-Runtime Isomorphism Verification Suite
+Comparing bit-for-bit outputs across: Go, JS, Python, C, Rust
+======================================================================
+Vector 1 (Static string):
+  [Go]     "Hello, World!"
+  [JS]     "Hello, World!"
+  [Python] "Hello, World!"
+  [C]      "Hello, World!"
+  [Rust]   "Hello, World!"
+  Result: 100% ISOMORPHIC MATCH (5/5)
+...
+======================================================================
+Summary: 10/10 vectors match bit-for-bit across all 5 runtimes.
+Status: [PASS] Isomorphism guaranteed.
+======================================================================
+```
+
+### 2.7 Cross-Runtime Benchmarking Suite
+
+Verba provides an automated benchmarking script to measure execution speed across all runtimes:
+
+```bash
+./scripts/benchmark_runtimes.sh
+```
+
+Metrics and findings across Go, C, Rust, JS, and Python are documented in [`docs/specs/runtime_benchmarks.md`](../specs/runtime_benchmarks.md).
+
+### 2.8 Local CI Action Verification
+
+To verify that the composite GitHub Action (`action.yml`) passes locally without committing or pushing:
+
+```bash
+bash tests/test_ci_action.sh
+```
+
+Expected output:
+
+```text
+Testing Verba GitHub Action locally...
+  [PASS] Clean workspace extraction and contract check succeeded
+  [PASS] Strict mode fails when template is out-of-sync
+  [PASS] Contract failure triggers exit code 1
+All Verba CI action tests passed!
 ```
 
 ---

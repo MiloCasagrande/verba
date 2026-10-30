@@ -421,9 +421,316 @@ print(v.t("welcome_user", {"name": "Alice"})) # "Bentornata, Alice!"
 print(v.t("items_count", {"count": 4}, context="cart")) # "Hai 4 articoli nel tuo carrello."
 ```
 
+### 5.4 Native C Core Reader (`libverba`)
+
+The native C core reader (`runtime/core`) provides ultra-fast binary inspection, thread-local string resolution, and zero runtime dependencies beyond standard libc:
+
+```c
+#include <stdio.h>
+#include "verba.h"
+
+int main(void) {
+    // 1. Load compiled sMO binary into memory
+    verba_catalog_t* cat = verba_load_file("locales/it.smo");
+    if (!cat) {
+        fprintf(stderr, "Failed to load sMO binary\n");
+        return 1;
+    }
+
+    // 2. Zero-allocation static lookup (direct pointer into binary string pool)
+    const char* greeting = verba_lookup(cat, NULL, "hello_world", NULL);
+    printf("%s\n", greeting); // "Ciao, Mondo!"
+
+    // 3. Dynamic resolution into thread-local buffer
+    const char* cart_msg = verba_resolve(cat, "items_count", "cart", "count=5");
+    printf("%s\n", cart_msg); // "Hai 5 articoli nel tuo carrello."
+
+    // 4. Thread-safe caller-supplied buffer resolution
+    char out_buf[256];
+    verba_resolve_buf(cat, "welcome_user", NULL, "name=Alice", out_buf, sizeof(out_buf));
+    printf("%s\n", out_buf); // "Bentornata, Alice!"
+
+    // 5. Clean up
+    verba_free(cat);
+    return 0;
+}
+```
+
+Compile and link against `libverba.a`:
+
+```bash
+gcc -O3 -Iruntime/core/include main.c runtime/core/libverba.a -o app
+./app
+```
+
+### 5.5 Rust Zero-Copy Runtime (`verba`)
+
+The Rust crate (`runtime/rust`) provides memory-safe, zero-copy borrowed slices with strict header and 8-byte alignment verification:
+
+```rust
+use std::collections::HashMap;
+use verba::{Catalog, OwnedCatalog};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 1. Load binary from disk into owned buffer
+    let owned = OwnedCatalog::from_file("locales/it.smo")?;
+    let cat = owned.catalog();
+
+    // 2. Static lookup (zero-copy string slice referencing binary memory)
+    if let Some(greeting) = cat.resolve_static(None, "hello_world") {
+        println!("{greeting}"); // "Ciao, Mondo!"
+    }
+
+    // 3. Dynamic resolution with comma-separated arguments
+    let cart_msg = cat.resolve_str("items_count", Some("cart"), Some("count=5"));
+    println!("{cart_msg}"); // "Hai 5 articoli nel tuo carrello."
+
+    // 4. Dynamic resolution with structured HashMap arguments
+    let mut args = HashMap::new();
+    args.insert("name".to_string(), "Alice".to_string());
+    let welcome = cat.resolve("welcome_user", None, &args);
+    println!("{welcome}"); // "Bentornata, Alice!"
+
+    Ok(())
+}
+```
+
 ---
 
-## 6. Next Steps
+## 6. Web Framework & Template Integrations
+
+### 6.1 Go HTTP Middleware & `html/template`
+
+Verba provides first-class HTTP middleware for locale negotiation and `html/template` helper functions.
+
+#### HTTP Server Setup
+
+```go
+package main
+
+import (
+  "html/template"
+  "net/http"
+
+  verba "github.com/MiloCasagrande/verba/runtime/go"
+  "github.com/MiloCasagrande/verba/runtime/go/middleware"
+)
+
+func main() {
+  cat, _ := verba.LoadFile("locales/it.smo")
+
+  // Bind template helpers: "t", "tctx", and "dict"
+  tmpl := template.Must(template.New("index.html").
+    Funcs(middleware.FuncMap(cat)).
+    ParseFiles("templates/index.html"))
+
+  http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+    data := map[string]any{
+      "UserName":  "Alice",
+      "ItemCount": 3,
+    }
+    tmpl.Execute(w, data)
+  })
+
+  http.ListenAndServe(":8080", nil)
+}
+```
+
+#### Go Template (`templates/index.html`)
+
+```html
+<!DOCTYPE html>
+<html>
+  <body>
+    <!-- Simple translation -->
+    <h1>{{ t "hello_world" }}</h1>
+
+    <!-- Interpolated message with dict helper -->
+    <p>{{ t "welcome_user" (dict "name" .UserName) }}</p>
+
+    <!-- Context-qualified plural message with dict helper -->
+    <p>{{ tctx "cart" "items_count" (dict "count" .ItemCount) }}</p>
+  </body>
+</html>
+```
+
+### 6.2 React Integration (`@verba/runtime/react`)
+
+The React integration weighs <5KB gzipped and works identically in pure JavaScript (`.jsx`) and TypeScript (`.tsx`).
+
+#### Pure JavaScript (`App.jsx`)
+
+```jsx
+import React, { useEffect, useState } from "react";
+import { VerbaRuntime } from "@verba/runtime";
+import { VerbaProvider, useVerba, T } from "@verba/runtime/react";
+
+function Greeting({ name }) {
+  const { t } = useVerba();
+  return <h2>{t("welcome_user", { name })}</h2>;
+}
+
+export function App() {
+  const [runtime, setRuntime] = useState(null);
+
+  useEffect(() => {
+    fetch("/locales/it.smo")
+      .then((res) => res.arrayBuffer())
+      .then((buffer) => setRuntime(new VerbaRuntime(buffer, "it")));
+  }, []);
+
+  if (!runtime) return <div>Loading translations...</div>;
+
+  return (
+    <VerbaProvider runtime={runtime}>
+      <Greeting name="Alice" />
+      {/* Declarative <T /> component */}
+      <p>
+        <T id="items_count" context="cart" count={3} />
+      </p>
+    </VerbaProvider>
+  );
+}
+```
+
+#### TypeScript (`App.tsx`)
+
+```tsx
+import React, { useEffect, useState } from "react";
+import { VerbaRuntime } from "@verba/runtime";
+import { VerbaProvider, useVerba, T } from "@verba/runtime/react";
+
+interface GreetingProps {
+  name: string;
+}
+
+function Greeting({ name }: GreetingProps): React.JSX.Element {
+  const { t } = useVerba();
+  return <h2>{t("welcome_user", { name })}</h2>;
+}
+
+export function App(): React.JSX.Element {
+  const [runtime, setRuntime] = useState<VerbaRuntime | null>(null);
+
+  useEffect(() => {
+    fetch("/locales/it.smo")
+      .then((res) => res.arrayBuffer())
+      .then((buffer) => setRuntime(new VerbaRuntime(buffer, "it")));
+  }, []);
+
+  if (!runtime) return <div>Loading translations...</div>;
+
+  return (
+    <VerbaProvider runtime={runtime}>
+      <Greeting name="Alice" />
+      <p>
+        <T id="items_count" context="cart" count={3} />
+      </p>
+    </VerbaProvider>
+  );
+}
+```
+
+### 6.3 Zero-Framework Vanilla HTML Custom Element (`<verba-text>`)
+
+For projects without heavy UI frameworks, Verba provides the `<verba-text>` Web Component for instant, zero-flicker DOM localization.
+
+#### Pure JavaScript (`main.js`)
+
+```javascript
+import { VerbaRuntime } from "@verba/runtime";
+import { registerVerbaElement } from "@verba/runtime/dom";
+
+// 1. Fetch compiled binary
+const res = await fetch("/locales/it.smo");
+const buffer = await res.arrayBuffer();
+const verba = new VerbaRuntime(buffer, "it");
+
+// 2. Register custom element bound to the active runtime
+registerVerbaElement("verba-text", verba);
+```
+
+#### TypeScript (`main.ts`)
+
+```typescript
+import { VerbaRuntime } from "@verba/runtime";
+import { registerVerbaElement } from "@verba/runtime/dom";
+
+const res: Response = await fetch("/locales/it.smo");
+const buffer: ArrayBuffer = await res.arrayBuffer();
+const verba: VerbaRuntime = new VerbaRuntime(buffer, "it");
+
+registerVerbaElement("verba-text", verba);
+```
+
+#### HTML Markup (`index.html`)
+
+```html
+<!DOCTYPE html>
+<html lang="it">
+  <head>
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <!-- Static string -->
+    <h1><verba-text id="hello_world">Hello World</verba-text></h1>
+
+    <!-- Interpolated message -->
+    <p><verba-text id="welcome_user" name="Alice">Welcome</verba-text></p>
+
+    <!-- Context-aware dynamic plural selector -->
+    <p><verba-text id="items_count" context="cart" count="5"></verba-text></p>
+  </body>
+</html>
+```
+
+---
+
+## 7. Automated CI with GitHub Actions (`verba-action`)
+
+Verba provides an official composite GitHub Action (`action.yml`) to enforce localization discipline and template synchronization in pull requests.
+
+Add `.github/workflows/i18n.yml` to your repository:
+
+```yaml
+name: Internationalization
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Verify Translation Integrity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Run Verba CI Checks
+        uses: MiloCasagrande/verba@v1 # Or './' within the verba repo
+        with:
+          working-directory: "."
+          strict: "true"
+          compile: "true"
+```
+
+### Action Steps Performed
+
+1. **Extraction Verification (`verba extract`)**: Re-extracts strings into `.pot` and, when `strict: true`, asserts that no uncommitted source strings exist via `git diff --exit-code`.
+2. **Catalog Merging (`verba merge`)**: Ensures all locale `.po` files are synchronized with extracted template entries.
+3. **Static Contract Checking (`verba check`)**: Validates that every variable in `.po` translations exists in source code markers.
+4. **Binary Compilation (`verba compile`)**: When `compile: true`, compiles production `.smo` binaries to catch formatting errors before merging.
+
+---
+
+## 8. Next Steps
 
 - Consult [Verification and Testing](verification_and_testing.md) to inspect binary layouts, run zero-allocation benchmarks, and test alignment invariants.
 - Read [ADR-001: PO Envelope with MF2 Syntax](../decisions/0001-po-envelope-with-mf2-syntax.md) and [ADR-002: sMO Binary Format](../decisions/0002-smo-binary-format-decision-trees.md) for architectural details.

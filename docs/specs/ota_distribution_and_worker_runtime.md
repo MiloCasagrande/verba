@@ -50,11 +50,17 @@ The architecture separates the delivery pipeline into three distinct execution c
 ### 2.1 Command Interface
 
 ```bash
-# Generate CDN-ready bundles, signed manifest, and public key
+# Generate CDN-ready bundles and signed manifest using native Ed25519
 verba manifest \
   --out dist/cdn \
   --base-url "https://cdn.example.com/locales/" \
   --sign-key ./keys/verba-signing-key.pem
+
+# Alternatively, sign with an existing GnuPG / OpenPGP key via local GPG agent
+verba manifest \
+  --out dist/cdn \
+  --base-url "https://cdn.example.com/locales/" \
+  --gpg-sign 0x7F83B1657FF1FC53B92DC18148A1D65DFC2D4B1F
 ```
 
 ### 2.2 Output Directory Structure
@@ -62,6 +68,7 @@ verba manifest \
 ```text
 dist/cdn/
 ├── manifest.json
+├── manifest.json.asc       # Emitted when using --gpg-sign
 ├── en.7f83b165.smo
 ├── it.3a4b9c1d.smo
 └── fr.c8d9e0f1.smo
@@ -111,7 +118,12 @@ interface InitMessage {
   type: "INIT";
   locale: string;
   cdnBaseUrl: string;
-  publicKey: string; // Base64 Ed25519 public key
+  publicKey?: string; // Base64 Ed25519 public key (native WebCrypto)
+  gpg?: {
+    fingerprint: string; // 40-character hex OpenPGP fingerprint
+    keyserver?: string; // Default: 'https://keys.openpgp.org'
+    fallbackKeyUrl?: string; // Direct fallback URL or WKD
+  };
   cacheTtlMs?: number; // default: 3600000 (1 hour)
 }
 
@@ -141,6 +153,7 @@ interface ErrorMessage {
   code:
     | "NETWORK_FAILURE"
     | "SIGNATURE_INVALID"
+    | "GPG_VERIFICATION_FAILED"
     | "INTEGRITY_MISMATCH"
     | "ALIGNMENT_ERROR"
     | "QUOTA_EXCEEDED";
@@ -152,7 +165,10 @@ interface ErrorMessage {
 
 Before caching or passing any binary buffer to the main UI thread, the worker executes a 4-stage security gate:
 
-1. **Manifest Signature Verification**: Verifies `manifest.signature` against the canonical payload using `crypto.subtle.verify("Ed25519", ...)`. If invalid, execution stops immediately, preventing rogue CDN payloads from compromising the app.
+1. **Manifest Signature Verification**:
+   - **Mode A (Native Ed25519)**: Verifies `manifest.signature` against the canonical payload using `crypto.subtle.verify("Ed25519", ...)`.
+   - **Mode B (GnuPG / OpenPGP)**: Verifies `manifest.json.asc` against `manifest.json` using the maintainer's public key (see §3.4).
+     If signature verification fails, execution halts immediately, preventing untrusted or rogue CDN payloads from compromising the runtime.
 2. **Subresource Integrity (SRI)**: Computes `crypto.subtle.digest("SHA-256", buffer)` and compares against the manifest record.
 3. **Magic Bytes Check**: Verifies that the first 4 bytes match `VERB` (`0x56 0x45 0x52 0x42`).
 4. **Header Size & Alignment**: Asserts `byteLength >= 32` and `byteLength % 8 === 0`.
@@ -164,6 +180,54 @@ To prevent storage leaks and `QuotaExceededError` over successive deployments:
 1. When a new manifest is validated, the worker reads all cached request URLs from `caches.open('verba-ota-v1')`.
 2. Any cached `.smo` URL not listed in the latest `manifest.json` is deleted via `cache.delete(req)`.
 3. If `cache.put()` throws `QuotaExceededError`, the worker catches the error, clears older locale caches, and falls back to ephemeral memory for the active session.
+
+### 3.4 GnuPG & OpenPGP Public Key Infrastructure Verification
+
+For open-source projects and enterprise teams that maintain release keys in GnuPG / OpenPGP keyrings or hardware security modules (e.g. YubiKeys), Verba supports direct in-browser verification of PGP signatures:
+
+```text
+┌──────────────────────────────────────┐
+│ Dedicated Worker Thread              │
+│                                      │
+│ 1. Download manifest.json.asc        │
+│ 2. Fetch Public Key:                 │
+│    GET https://keys.openpgp.org/pks/ │
+│    lookup?search=0x<fingerprint>&... │
+│    (CORS: Access-Control-Allow-Origin: *)
+│ 3. Lazy-load OpenPGP.js in Worker    │
+│ 4. openpgp.verify({ message, sig })  │
+└──────────────────────────────────────┘
+```
+
+#### Key Discovery & CORS Compatibility
+
+Public keyservers such as **`keys.openpgp.org`** include open CORS headers on machine-readable endpoints (`Access-Control-Allow-Origin: *`). The Web Worker queries keys directly by fingerprint:
+
+```javascript
+const url = `${keyserver}/pks/lookup?search=0x${fingerprint}&op=get`;
+const res = await fetch(url);
+const armoredKey = await res.text();
+```
+
+Alternatively, Web Key Directory (WKD) endpoints hosted on the project domain (`https://example.org/.well-known/openpgpkey/...`) can serve keys without third-party keyserver queries.
+
+#### Zero Main-Thread Overhead via Worker Lazy-Loading
+
+To ensure the core Verba runtime remains under 5KB:
+
+1. Applications using native Ed25519 incur **0 KB** additional JavaScript dependencies (leveraging native browser `crypto.subtle`).
+2. When GPG verification is configured, the Web Worker dynamically imports the OpenPGP module (`import('openpgp')`) **only inside the worker thread**.
+3. Because all OpenPGP packet parsing, armor decoding, and cryptographic verification run inside the worker, the main UI thread experiences **zero CPU jank or hydration blocking**.
+
+#### Zero-Bundle Ed25519 Subkey Extraction
+
+When an open-source maintainer's GPG primary key or subkey uses Ed25519 (standard in modern GnuPG 2.2+ / RFC 9580), the raw 32-byte Ed25519 public key can be extracted at manifest generation time:
+
+```bash
+verba manifest --out dist/cdn --gpg-sign <KEY-ID> --export-raw-ed25519
+```
+
+This exports the raw 32-byte public key into build configuration, allowing the browser to verify the Ed25519 signature via native WebCrypto without downloading any OpenPGP library.
 
 ---
 
@@ -213,6 +277,11 @@ export interface VerbaProviderProps {
   initialBuffer: ArrayBuffer; // Bundled fallback binary (SSR safe)
   cdnBaseUrl?: string;
   publicKey?: string;
+  gpg?: {
+    fingerprint: string;
+    keyserver?: string;
+    fallbackKeyUrl?: string;
+  };
   updateStrategy?: UpdateStrategy; // Default: 'on-navigation'
   children: React.ReactNode;
 }
@@ -222,6 +291,7 @@ export function VerbaProvider({
   initialBuffer,
   cdnBaseUrl,
   publicKey,
+  gpg,
   updateStrategy = "on-navigation",
   children,
 }: VerbaProviderProps) {
@@ -236,7 +306,8 @@ export function VerbaProvider({
   const workerRef = useRef<Worker | null>(null);
 
   useEffect(() => {
-    if (!cdnBaseUrl || !publicKey || typeof Worker === "undefined") return;
+    if (!cdnBaseUrl || (!publicKey && !gpg) || typeof Worker === "undefined")
+      return;
 
     // Use single persistent worker instance
     if (!workerRef.current) {
@@ -276,6 +347,7 @@ export function VerbaProvider({
         locale,
         cdnBaseUrl,
         publicKey,
+        gpg,
       });
 
       workerRef.current = worker;
@@ -286,7 +358,7 @@ export function VerbaProvider({
         locale,
       });
     }
-  }, [locale, cdnBaseUrl, publicKey, updateStrategy]);
+  }, [locale, cdnBaseUrl, publicKey, gpg, updateStrategy]);
 
   // Clean up worker on complete unmount only
   useEffect(() => {

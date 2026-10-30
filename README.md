@@ -91,8 +91,8 @@ See the [Getting Started Guide](docs/guides/getting_started.md) for full configu
 
 ### Guides
 
-- **[Getting Started Guide](docs/guides/getting_started.md)**: Installing `verba`, configuring `verba.config.json`, in-code annotations, and complete CLI workflow.
-- **[Verification and Testing Guide](docs/guides/verification_and_testing.md)**: Running test suites, zero-allocation benchmarks, and verifying binary 8-byte alignment invariants.
+- **[Getting Started Guide](docs/guides/getting_started.md)**: Installing `verba`, configuring `verba.config.json`, in-code annotations, complete CLI workflow, web framework integrations (React, Web Components, Go templates), and CI automation.
+- **[Verification and Testing Guide](docs/guides/verification_and_testing.md)**: Running test suites, cross-runtime isomorphism tests, performance benchmarks, and verifying binary 8-byte alignment invariants.
 
 ### Architectural Decisions (ADRs)
 

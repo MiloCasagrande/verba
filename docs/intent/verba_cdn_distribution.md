@@ -9,9 +9,9 @@
 ## Statement of Intent
 
 - **Outcome:** A lightweight Over-The-Air (OTA) distribution extension for Verba consisting of:
-  1. A CLI manifest generator (`verba manifest`) that compiles, content-hashes, and outputs versioned `.smo` binaries alongside a CDN-ready JSON manifest.
-  2. An off-main-thread browser Web Worker / SharedWorker loader utilizing a stale-while-revalidate pattern with bundled local fallbacks.
-  3. Reactive framework bindings (e.g., React `useVerba()`) that manage worker communication, transferable `ArrayBuffer` hot-swapping, and UI re-renders.
+  1. A CLI manifest generator (`verba manifest`) that compiles, content-hashes, and outputs versioned `.smo` binaries alongside a CDN-ready JSON manifest with asymmetric cryptographic signing (Ed25519 or GnuPG / OpenPGP detached signatures).
+  2. An off-main-thread browser Web Worker loader utilizing a stale-while-revalidate pattern with bundled local fallbacks, verifying signatures and public keys (including `keys.openpgp.org` / WKD) off the main thread.
+  3. Reactive framework bindings (e.g., React `useVerba()`) that manage worker communication, safe memory handoff, and UI re-renders with staged updates to prevent Cumulative Layout Shift (CLS).
 - **User:** Full-stack and frontend web developers who need to ship translation fixes and copy updates live to users without rebuilding or redeploying the web application.
 - **Why now:** Transifex Native demonstrates the high commercial demand for OTA copy delivery, but Verba can deliver it with zero runtime parsers, zero main-thread I/O or jank, zero hydration flickers, and zero vendor lock-in.
 - **Success:** Running `verba manifest` emits content-hashed `.smo` bundles and an immutable CDN manifest; the web app renders immediately using bundled local translations, while a background Web Worker revalidates against the CDN and transfers the updated `ArrayBuffer` to reactively hot-swap UI strings.

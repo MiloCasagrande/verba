@@ -27,13 +27,18 @@ We adopt a **hardened, off-main-thread Over-The-Air (OTA) Distribution System**:
 
 1. **CLI Distribution Generator with Cryptographic Signing (`verba manifest`)**:
    - The CLI compiles `.po` catalogs into immutable, content-hashed binary bundles: `<locale>.<hash>.smo`.
-   - Generates an immutable `manifest.json` catalog index signed with an **asymmetric Ed25519 signature** (using `verba manifest --sign-key`).
+   - Generates an immutable `manifest.json` catalog index signed with either:
+     - A native **asymmetric Ed25519 signature** embedded directly in `manifest.json` (`--sign-key`).
+     - A standard **GnuPG / OpenPGP detached signature** (`manifest.json.asc`) via local GPG agent (`--gpg-sign <KEY-ID>`), allowing open-source maintainers to sign releases using existing personal/organizational GPG keys and hardware tokens (e.g. YubiKeys).
 2. **Single-Instance Dedicated Worker (`@verba/worker`)**:
    - A single, persistent Dedicated Web Worker per application session manages background polling and cache revalidation.
    - Hosted on the same origin (bundled via Vite/Webpack asset pipelines) to respect cross-origin worker security policies.
    - Locale switches send `SWITCH_LOCALE` messages rather than terminating and respawning worker threads.
    - Employs **structured cloning (or slice copy)** for buffer handoff to prevent `ArrayBuffer` neutering across multiple providers, tabs, or locale toggles.
-   - Verifies the Ed25519 manifest signature via `crypto.subtle.verify`, checks the 32-byte header, `VERB` magic bytes, and SHA-256 hash.
+   - Verifies signatures before accepting updates:
+     - **Native WebCrypto Ed25519**: 0 KB external footprint via `crypto.subtle.verify`.
+     - **OpenPGP Infrastructure**: If GPG mode is configured, the worker dynamically imports OpenPGP.js and queries CORS-enabled keyservers (`keys.openpgp.org`) or Web Key Directory (WKD) based on a pinned fingerprint, completely isolated from the main UI thread.
+   - Verifies the 32-byte header, `VERB` magic bytes, and SHA-256 hash.
    - Implements automated cache eviction: deletes stale cached `.smo` files not referenced in the active manifest.
 3. **Reactive Framework Adapters with Staged Application (`@verba/react`)**:
    - Applications mount synchronously using bundled local fallback `sMO` binaries, ensuring instant rendering and 100% deterministic SSR hydration.
@@ -65,7 +70,8 @@ We adopt a **hardened, off-main-thread Over-The-Air (OTA) Distribution System**:
 ## Consequences
 
 - Teams can deploy copy fixes and regulatory revisions instantly without redeploying container images or rebuilding code.
-- Cryptographic Ed25519 signatures protect against CDN tampering, bucket hijacking, and malicious bytecode injection.
-- The browser main thread remains completely idle during background updates.
+- Cryptographic Ed25519 and GnuPG/OpenPGP signatures protect against CDN tampering, bucket hijacking, and malicious bytecode injection.
+- Open-source communities can leverage their existing GPG Web of Trust, keyrings, and keyservers (`keys.openpgp.org`) for release verification without generating new siloed credentials.
+- The browser main thread remains completely idle during background updates, and OpenPGP parsing runs strictly off-thread in the worker without bloat on default setups.
 - Initial page loads remain 100% reliable and instantaneous via bundled local fallbacks.
 - SSR hydration remains mismatch-free and CLS is prevented via staged `on-navigation` updates.
