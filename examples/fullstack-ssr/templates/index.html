@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="{{ .Locale }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verba Zero-Flicker Full-Stack SSR</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 640px;
+      margin: 40px auto;
+      padding: 0 20px;
+      line-height: 1.5;
+      color: #1a1a1a;
+      background: #fafafa;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e5e5e5;
+      border-radius: 8px;
+      padding: 24px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 4px;
+      background: #e0f2fe;
+      color: #0369a1;
+      margin-bottom: 12px;
+    }
+    button {
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: 500;
+      border: none;
+      border-radius: 6px;
+      background: #2563eb;
+      color: #ffffff;
+      cursor: pointer;
+      margin-right: 8px;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    .status {
+      margin-top: 16px;
+      font-size: 13px;
+      color: #059669;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">SSR + Client Hydration</span>
+    <h1 id="greeting">{{ t "hello_world" }}</h1>
+    <p id="welcome">{{ t "welcome_user" (dict "name" .UserName) }}</p>
+    <p id="cart">{{ tctx "cart" "items_count" (dict "count" .ItemCount) }}</p>
+
+    <div style="margin-top: 24px;">
+      <button id="btn-add">Add Cart Item</button>
+      <button id="btn-switch">Switch User</button>
+    </div>
+
+    <div id="hydration-status" class="status">Hydrating client runtime...</div>
+  </div>
+
+  <!-- Embedded compiled sMO binary for zero-flicker client hydration -->
+  <script id="verba-catalog" type="application/octet-stream" data-locale="{{ .Locale }}">{{ .CatalogBase64 }}</script>
+  <script type="module" src="/static/client.js"></script>
+</body>
+</html>

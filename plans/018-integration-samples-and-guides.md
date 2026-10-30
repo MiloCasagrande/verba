@@ -118,7 +118,7 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `examples/fullstack-ssr` runs and passes hydration parity test.
-- [ ] Both pure JS and TS client implementations provided.
-- [ ] `docs/guides/framework_integrations.md` added and linked in `README.md`.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `examples/fullstack-ssr` runs and passes hydration parity test.
+- [x] Both pure JS and TS client implementations provided.
+- [x] `docs/guides/framework_integrations.md` added and linked in `README.md`.
+- [x] `plans/README.md` status row updated to DONE.
