@@ -24,6 +24,8 @@ dist/
 liblexi*
 libverba*
 test_runtime
+runner
+bench*
 
 # Rust / Target
 target/

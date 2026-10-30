@@ -25,7 +25,7 @@ These plans are written for autonomous executor subagents with zero prior contex
 | **[013](013-python-runtime-memoryview.md)**        | **Python Zero-Parser Runtime (memoryview)**                  | P1       | M      | 004, 011   | DONE   |
 | **[014](014-rust-core-and-wasm-reader.md)**        | **Native C Core Reader (libverba & C-FFI)**                  | P1       | M      | 004, 011   | DONE   |
 | **[014b](014b-rust-runtime-crate.md)**             | **Rust Zero-Copy Runtime Crate**                             | P1       | M      | 004, 011   | DONE   |
-| **[015](015-cross-runtime-isomorphism-suite.md)**  | **Cross-Runtime Isomorphism Suite & Empirical Benchmarks**   | P1       | L      | 011-014    | TODO   |
+| **[015](015-cross-runtime-isomorphism-suite.md)**  | **Cross-Runtime Isomorphism Suite & Empirical Benchmarks**   | P1       | L      | 011-014    | DONE   |
 
 _Status values: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED` (with reason) | `REJECTED` (with reason)_
 

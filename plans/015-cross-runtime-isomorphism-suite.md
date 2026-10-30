@@ -108,7 +108,7 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `tests/verify_isomorphism.py` confirms bit-for-bit identity across Go, JS, Python, and Rust.
-- [ ] RTL BiDi isolation tested and verified identical in all runtimes.
-- [ ] Empirical benchmarks documented in `docs/specs/runtime_benchmarks.md`.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `tests/verify_isomorphism.py` confirms bit-for-bit identity across Go, JS, Python, Rust, and C.
+- [x] RTL BiDi isolation tested and verified identical in all runtimes.
+- [x] Empirical benchmarks documented in `docs/specs/runtime_benchmarks.md`.
+- [x] `plans/README.md` status row updated to DONE.

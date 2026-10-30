@@ -71,6 +71,20 @@ v = Verba.from_file("locales/it.smo", default_locale="it")
 msg = v.t("items_count", {"count": 5}, context="cart")
 ```
 
+```c
+// Native C (libverba)
+verba_catalog_t* cat = verba_load_file("locales/it.smo");
+const char* msg = verba_resolve(cat, "items_count", "cart", "count=5");
+verba_free(cat);
+```
+
+```rust
+// Rust (zero-copy borrowed slice)
+let owned = OwnedCatalog::from_file("locales/it.smo")?;
+let cat = owned.catalog();
+let msg = cat.resolve_str("items_count", Some("cart"), Some("count=5"));
+```
+
 See the [Getting Started Guide](docs/guides/getting_started.md) for full configuration, marker annotation, and runtime examples.
 
 ## Project Documentation Index
@@ -97,6 +111,7 @@ Key architectural decisions are recorded in `docs/decisions/` under the [ADR con
 3. **[Discovery and Boundaries](docs/specs/discovery_and_boundaries.md)**: Defines configurable markers (`_`, `_p`), AST boundaries, translator comments, and source-language profiling.
 4. **[Extraction Engine](docs/specs/extraction_engine.md)**: Specifies the `verba` CLI lifecycle (`extract`, `init`, `merge`, `compile`, `check`) and two-stage unrolling pipeline.
 5. **[Architecture Comparison](docs/specs/architecture_comparison.md)**: Comparative evaluation between custom PEL and adopted MF2 + PO models.
+6. **[Runtime Benchmarks](docs/specs/runtime_benchmarks.md)**: Empirical latency, throughput, and memory allocation metrics across Go, C, Rust, JS/TS, and Python.
 
 ### Plans & Roadmap
 

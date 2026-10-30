@@ -29,9 +29,9 @@ _Objective: Implement native and compiled client/server runtimes, verify bit-for
 - [x] **Task 2.3: Go Runtime (Zero-Allocation).** Implement the native Go reader using streaming hashing (`xxhash.Digest` / stack buffers) and zero-copy memory mapping (`mmap`).
 - [x] **Task 2.4: Python Runtime.** Implement the native typed Python reader with `memoryview` binary slicing.
 - [x] **Task 2.5: Rust/C Core Reference Reader (`libverba`).** Implement the zero-copy Rust/C reader for C-like languages and WebAssembly compilation.
-- [ ] **Task 2.6: Empirical Benchmark (Native vs. Rust/Wasm).** Measure native JS vs Rust-Wasm in the browser and native Go/Python vs C-FFI to select the fastest implementation per ecosystem.
-- [ ] **Task 2.7: Safe Fallback Pipeline.** Implement 3-tier resolution (Active Locale $\rightarrow$ Parent Locale $\rightarrow$ In-Code Raw String + Parameter Replacer).
-- [ ] **Task 2.8: Cross-Runtime Isomorphism Verification Suite.** Build an automated test runner that executes identical test cases across Go, Python, and JS to assert bit-identical UTF-8 string output.
+- [x] **Task 2.6: Empirical Benchmark (Native vs. Rust/Wasm).** Measure native JS vs Rust-Wasm in the browser and native Go/Python vs C-FFI to select the fastest implementation per ecosystem.
+- [x] **Task 2.7: Safe Fallback Pipeline.** Implement 3-tier resolution (Active Locale $\rightarrow$ Parent Locale $\rightarrow$ In-Code Raw String + Parameter Replacer).
+- [x] **Task 2.8: Cross-Runtime Isomorphism Verification Suite.** Build an automated test runner that executes identical test cases across Go, Python, and JS to assert bit-identical UTF-8 string output.
 
 ---
 

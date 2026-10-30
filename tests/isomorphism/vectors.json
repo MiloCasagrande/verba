@@ -1,0 +1,69 @@
+{
+  "description": "Cross-runtime isomorphism verification test suite",
+  "suites": [
+    {
+      "name": "minimal_ltr",
+      "smo": "testdata/fixtures/minimal.smo",
+      "cases": [
+        {
+          "id": "hello_world",
+          "context": "",
+          "args": {},
+          "expected": "Hello, World!"
+        },
+        {
+          "id": "welcome_user",
+          "context": "",
+          "args": {
+            "name": "Alice"
+          },
+          "expected": "Welcome back, Alice!"
+        },
+        {
+          "id": "items_count",
+          "context": "cart",
+          "args": {
+            "count": "1"
+          },
+          "expected": "You have 1 item in your cart."
+        },
+        {
+          "id": "items_count",
+          "context": "cart",
+          "args": {
+            "count": "5"
+          },
+          "expected": "You have 5 items in your cart."
+        },
+        {
+          "id": "missing_fallback_key",
+          "context": "",
+          "args": {},
+          "expected": "missing_fallback_key"
+        }
+      ]
+    },
+    {
+      "name": "bidi_rtl",
+      "smo": "testdata/fixtures/bidi.smo",
+      "cases": [
+        {
+          "id": "welcome_user",
+          "context": "",
+          "args": {
+            "name": "Alice"
+          },
+          "expected": "Welcome back, \u2068Alice\u2069!"
+        },
+        {
+          "id": "items_count",
+          "context": "cart",
+          "args": {
+            "count": "5"
+          },
+          "expected": "You have \u20685\u2069 items in your cart."
+        }
+      ]
+    }
+  ]
+}

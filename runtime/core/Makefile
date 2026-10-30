@@ -18,8 +18,12 @@ SRC := src/verba.c
 OBJ := $(SRC:.c=.o)
 TEST_SRC := tests/test_runtime.c
 TEST_BIN := test_runtime
+RUNNER_SRC := tests/runner.c
+RUNNER_BIN := runner
+BENCH_SRC := tests/bench.c
+BENCH_BIN := bench_bin
 
-.PHONY: all clean test
+.PHONY: all clean test bench
 
 all: $(LIB_STATIC) $(LIB_DYNAMIC)
 
@@ -35,8 +39,17 @@ src/verba.o: src/verba.c include/verba.h
 $(TEST_BIN): $(TEST_SRC) $(LIB_STATIC)
 	$(CC) $(CFLAGS) $< -L. -lverba -o $@
 
+$(RUNNER_BIN): $(RUNNER_SRC) $(LIB_STATIC)
+	$(CC) $(CFLAGS) $< -L. -lverba -o $@
+
+$(BENCH_BIN): $(BENCH_SRC) $(LIB_STATIC)
+	$(CC) $(CFLAGS) $< -L. -lverba -o $@
+
+bench: $(BENCH_BIN)
+	./$(BENCH_BIN) ../../testdata/fixtures/minimal.smo
+
 test: $(TEST_BIN)
 	./$(TEST_BIN) ../../testdata/fixtures/minimal.smo
 
 clean:
-	rm -f src/*.o $(LIB_STATIC) $(LIB_DYNAMIC) $(TEST_BIN)
+	rm -f src/*.o $(LIB_STATIC) $(LIB_DYNAMIC) $(TEST_BIN) $(RUNNER_BIN) $(BENCH_BIN)
