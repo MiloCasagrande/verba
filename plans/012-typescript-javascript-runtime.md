@@ -118,8 +118,8 @@ npm run lint:md
 
 ## Done criteria
 
-- [ ] `runtime/js/` exists as a self-contained TypeScript package.
-- [ ] Correctly parses `minimal.smo` and matches all cases in `minimal.json`.
-- [ ] Never encounters `RangeError` from unaligned `BigUint64Array` construction.
-- [ ] Bundle size is strictly below 5KB gzipped.
-- [ ] `plans/README.md` status row updated to DONE.
+- [x] `runtime/js/` exists as a self-contained TypeScript package.
+- [x] Correctly parses `minimal.smo` and matches all cases in `minimal.json`.
+- [x] Never encounters `RangeError` from unaligned `BigUint64Array` construction.
+- [x] Bundle size is strictly below 5KB gzipped.
+- [x] `plans/README.md` status row updated to DONE.

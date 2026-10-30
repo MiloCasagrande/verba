@@ -1,0 +1,33 @@
+{
+  "name": "@verba/runtime",
+  "version": "0.1.0",
+  "description": "Lightweight, zero-parser runtime for Verba sMO binary localization catalogs",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc && esbuild src/index.ts --bundle --minify --format=esm --outfile=dist/index.min.js && esbuild src/index.ts --bundle --format=cjs --outfile=dist/index.cjs && node scripts/check-size.js",
+    "test": "tsc && node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2"
+  }
+}
