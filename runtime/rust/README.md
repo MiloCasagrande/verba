@@ -1,6 +1,35 @@
-# Verba Rust Zero-Copy Runtime (`verba`)
+# Verba Rust Zero-Copy Runtime (`runtime/rust`)
 
-Zero-parser, zero-allocation runtime reader for Verba `sMO` translation binaries written in standard Rust.
+## Overview
+
+`runtime/rust` provides a standalone zero-parser, zero-allocation runtime reader for Verba `sMO` translation binaries written in standard Rust. Operating on borrowed byte slices (`&'a [u8]`), it resolves static strings without heap allocations and evaluates plural selection via embedded CLDR bytecode.
+
+## Interface
+
+- `struct Catalog<'a>`: Zero-copy translation catalog borrowing underlying binary slice data (`cat.lookup(...)`, `cat.resolve_str(...)`).
+- `struct OwnedCatalog`: Self-contained catalog owning its binary buffer in memory.
+- `OwnedCatalog::from_file(path)`: Reads and parses an `sMO` binary file from disk.
+- `Catalog::from_bytes(&'a [u8])`: Maps a borrowed slice into a validated catalog reader.
+- `cldr`: Embedded CLDR modulo evaluation sub-module (`evaluate_category`, `CLDROperands`).
+- `xxhash`: Standalone xxHash64 composite key hasher (`hash_key`).
+
+## Invariants
+
+- **Zero-Allocation Hot Path**: Static string lookups operate directly on borrowed slices with zero heap allocation.
+- **Strict 8-Byte Alignment**: Validates `VERB` magic signature and verifies `offset % 8 == 0` for all internal table pointers.
+- **Embedded CLDR Bytecode**: Evaluates plural rules directly from the 8-byte bytecode instructions embedded in the `sMO` header.
+- **Bit-for-Bit Hash Parity**: xxHash64 composite key hashing matches Go, C, JS/TS, and Python implementations bit-for-bit.
+- **BiDi Isolation**: Injects First Strong Isolate (`\u{2068}`) and Pop Directional Isolate (`\u{2069}`) marks for dynamic parameters in RTL locales.
+- **Zero Runtime Dependencies**: Completely standalone (`dependencies = {}`), using only the standard library.
+
+## Side Effects
+
+- `OwnedCatalog::from_file` reads binary data from the filesystem.
+- Borrowed lookups and string formatting do not perform I/O or state mutation.
+
+## Verification
+
+- Run: `cargo test --manifest-path runtime/rust/Cargo.toml`
 
 ---
 
@@ -53,12 +82,4 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     Ok(())
 }
-```
-
----
-
-## Running Tests
-
-```bash
-cargo test --manifest-path runtime/rust/Cargo.toml
 ```

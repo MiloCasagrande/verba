@@ -1,8 +1,35 @@
-# @verba/runtime
+# Verba JavaScript & TypeScript Runtime (`runtime/js`)
 
-> **Ultra-lightweight (<5KB), zero-parser JavaScript and TypeScript runtime for Verba.**
+## Overview
 
-`@verba/runtime` resolves translations from pre-compiled `sMO` binaries Ahead-of-Time with zero runtime parser overhead, zero hydration flicker, and no ICU database dependencies.
+`runtime/js` (`@verba/runtime`) provides an ultra-lightweight (<5KB gzipped), zero-parser JavaScript and TypeScript runtime reader for Verba `sMO` binaries. It executes in Browser, Node.js, Deno, and Edge Worker environments with zero ICU database overhead and zero runtime parsing of MessageFormat 2 strings.
+
+## Interface
+
+- `class VerbaRuntime`: Primary translation engine loaded with an `ArrayBuffer` catalog (`verba.t(id, args, options)`).
+- `class Catalog`: Hardware-aligned binary reader exposing `lookup(context, msgid)` and `resolve(...)`.
+- `react.ts`: React integration components and hooks (`VerbaProvider`, `useVerba`, `<T />`).
+- `dom.ts`: Web Components integration (`<verba-text>`, `registerVerbaElement`, `setDefaultCatalog`).
+- `xxhash.ts`: Bit-for-bit `xxhash64` and `hashKey` implementation for 64-bit BigInt hash matching.
+- `cldr.ts`: Embedded CLDR modulo evaluation (`evaluateCategory`, `matchInstruction`).
+
+## Invariants
+
+- **Strict 8-Byte Alignment**: Uses `BigUint64Array` and `DataView` over strictly 8-byte aligned offsets (`offset % 8 === 0`).
+- **Zero-Parser**: Never imports or parses MF2 ASTs or Unicode CLDR tables at runtime.
+- **BiDi Isolation**: Injects First Strong Isolate (`\u2068`) and Pop Directional Isolate (`\u2069`) around dynamic parameters in RTL locales.
+- **Isomorphism**: Bit-for-bit resolution equivalence across Browser, Node.js, and server-side Go/Python engines.
+- **Size Gate**: Minified and gzipped bundle size remains under 5KB.
+
+## Side Effects
+
+- None for core resolution (pure in-memory array buffer lookups and string formatting).
+- `dom.ts` registers a custom HTML element `<verba-text>` with `customElements.define` when activated.
+
+## Verification
+
+- Run: `npm test --prefix runtime/js`
+- Run: `npm run build --prefix runtime/js`
 
 ---
 
@@ -123,17 +150,17 @@ console.log(msg);
 
 ## Multi-Catalog Management
 
-When your app supports multiple locales simultaneously, manage them with `Verba`:
+When your app supports multiple locales simultaneously, manage them with `VerbaRuntime`:
 
 ```javascript
-import { Verba } from "@verba/runtime";
+import { VerbaRuntime } from "@verba/runtime";
 import * as fs from "node:fs";
 
-const v = new Verba("en");
+const v = new VerbaRuntime();
 
-// Add compiled catalogs
-v.addCatalog(fs.readFileSync("./locales/en.smo").buffer);
-v.addCatalog(fs.readFileSync("./locales/it.smo").buffer);
+// Load compiled catalogs into runtime
+v.loadBytes(fs.readFileSync("./locales/en.smo"));
+v.loadBytes(fs.readFileSync("./locales/it.smo"));
 
 // Switch active locale dynamically
 v.setLocale("it");
@@ -141,16 +168,4 @@ console.log(v.t("hello_world")); // "Ciao, Mondo!"
 
 v.setLocale("en");
 console.log(v.t("hello_world")); // "Hello, World!"
-```
-
----
-
-## Verification & Testing
-
-```bash
-# Run test suite
-npm test
-
-# Build and verify bundle size gate (<5KB gzipped)
-npm run build
 ```

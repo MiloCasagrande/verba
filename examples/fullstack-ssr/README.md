@@ -1,6 +1,31 @@
-# Verba Zero-Flicker Full-Stack SSR Sample
+# Verba Full-Stack SSR Sample (`examples/fullstack-ssr`)
 
-This sample application demonstrates **zero-flicker server-side rendering (SSR)** and **client-side hydration** between a Go HTTP backend and a browser client.
+## Overview
+
+`examples/fullstack-ssr` is a reference implementation demonstrating zero-flicker server-side rendering (SSR) and client-side hydration. It proves bit-for-bit isomorphism between a Go HTTP backend (`runtime/go`) and a browser client (`runtime/js`).
+
+## Interface
+
+- `server.go`: Go HTTP server entry point serving localized templates with inlined base64 catalog payload.
+- `server_test.go`: End-to-end integration test verifying HTTP response rendering and template execution.
+- `test.mjs`: Node.js verification script asserting 100% byte-for-byte parity between Go SSR markup and JavaScript runtime resolution.
+- `templates/index.html`: Go HTML template utilizing `FuncMap` helpers (`t`, `tctx`, `dict`).
+- `static/client.js`: Browser hydration script decoding the base64 catalog and mounting `@verba/runtime`.
+
+## Invariants
+
+- **Deterministic Byte Parity**: Server (Go) and client (JavaScript/TypeScript) yield identical translated strings across all plural forms and contexts.
+- **Cumulative Layout Shift (CLS) = 0**: Pre-rendered server HTML matches initial hydrated client DOM with zero flicker or text swapping.
+- **Self-Contained Hydration**: The active `.smo` binary is embedded in the initial HTML document, eliminating asynchronous translation fetch requests.
+
+## Side Effects
+
+- Starts an HTTP listener on port `8080` when running `server.go`.
+- Reads `testdata/fixtures/minimal.smo` from disk.
+
+## Verification
+
+- Run: `go test -v ./examples/fullstack-ssr/... && node ./examples/fullstack-ssr/test.mjs`
 
 ---
 
@@ -49,11 +74,3 @@ go test -v ./...
 # Run automated SSR-to-client hydration parity test
 node ./test.mjs
 ```
-
----
-
-## Zero-Flicker Invariants
-
-1. **Deterministic Byte Parity**: Both server (Go) and client (JavaScript/TypeScript) execute the exact same embedded CLDR modulo bytecode and xxHash64 hash algorithms.
-2. **Cumulative Layout Shift (CLS) = 0**: Because the initial HTML contains fully resolved strings, the page renders immediately with no font flashing, placeholder replacement, or DOM shifts.
-3. **Zero Network Latency for Client Hydration**: The compiled `.smo` binary (<300 bytes) is embedded directly in the initial HTML document, eliminating round-trip HTTP requests to fetch translation files before hydrating.

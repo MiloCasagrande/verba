@@ -1,8 +1,39 @@
-# Verba Native C Core Reader (`libverba`)
+# Verba Native C Core Reader (`runtime/core`)
 
-The native C core reader provides a zero-copy, zero-parser runtime implementation of the Verba `sMO` binary format written in standard C99.
+## Overview
 
-It serves as the reference native implementation and C-FFI foundation for C, C++, and native host bindings.
+`runtime/core` provides `libverba`, a reference zero-copy, zero-parser runtime reader of the Verba `sMO` binary format implemented in standard C99. It acts as both a standalone native runtime and the C-FFI foundation for native host bindings across C, C++, and foreign function interfaces.
+
+## Interface
+
+- `verba_catalog_t* verba_load_file(const char* path)`: Loads and validates an `sMO` binary file from disk.
+- `verba_catalog_t* verba_load_bytes(const uint8_t* data, size_t size)`: Maps a catalog directly from an in-memory byte buffer by copying.
+- `verba_catalog_t* verba_load_bytes_borrowed(const uint8_t* data, size_t len)`: Zero-copy mapping directly over caller-owned memory without copying.
+- `void verba_free(verba_catalog_t* cat)`: Releases catalog memory and mapped resources.
+- `const char* verba_resolve(verba_catalog_t* cat, const char* msgid, const char* msgctxt, const char* args)`: Resolves a message using a fast thread-local static scratch buffer.
+- `size_t verba_resolve_buf(verba_catalog_t* cat, char* out_buf, size_t buf_size, const char* msgid, const char* msgctxt, const char* args)`: Zero-heap message resolution into a caller-provided memory buffer.
+- `size_t verba_resolve_args(const verba_catalog_t* cat, char* out_buf, size_t buf_size, const char* msgid, const char* msgctxt, const verba_arg_t* args, size_t num_args)`: Zero-heap message resolution accepting an array of structured `verba_arg_t` key-value pairs for C-FFI.
+- `char* verba_resolve_alloc(verba_catalog_t* cat, const char* msgid, const char* msgctxt, const char* args)`: Dynamically allocates and formats a message string on the heap.
+- `void verba_free_str(char* str)`: Frees strings created by `verba_resolve_alloc`.
+- `const char* verba_lookup(verba_catalog_t* cat, const char* msgctxt, const char* msgid, size_t* out_len)`: Direct zero-copy pointer lookup into the binary string pool for static messages.
+
+## Invariants
+
+- **Zero Runtime Parser**: Operates directly on mapped binary memory without runtime ICU or MF2 parsing dependencies.
+- **Strict 8-Byte Alignment**: Validates `VERB` magic signature and enforces `offset % 8 == 0` for all internal table pointers.
+- **CLDR Modulo Bytecode**: Plural evaluation executes directly from the 8-byte bytecode instructions embedded in the `sMO` header.
+- **Bit-for-Bit Hash Parity**: xxHash64 composite key hashing matches Go, Rust, JS, and Python implementations bit-for-bit.
+- **BiDi Isolation**: Injects First Strong Isolate (`\u2068`) and Pop Directional Isolate (`\u2069`) wrapping for dynamic arguments in RTL locales.
+
+## Side Effects
+
+- `verba_load_file` performs disk I/O to read binary catalogs into memory.
+- `verba_resolve` mutates a thread-local character buffer.
+- `verba_resolve_alloc` allocates heap memory via `malloc`.
+
+## Verification
+
+- Run: `make -C runtime/core test`
 
 ---
 

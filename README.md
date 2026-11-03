@@ -1,14 +1,54 @@
-# Verba
+# Verba Blueprint
 
 > **A language layer for your software. Words, everywhere.**
 
 _Verba_ (from Latin _verba_, plural of _verbum_ — words) is a cross-runtime, semantic-intelligence linguistic engine designed as the modern successor to GNU Gettext.
 
-## Overview
+## System Overview
 
 Verba ensures absolute, bit-for-bit isomorphism between server (Go/Python) and client (JS/Browser) environments. By combining the developer ergonomics of **GNU Gettext** (inline natural strings, standard `.po` files, translator comments, and context) with the linguistic expressiveness of **Unicode MessageFormat 2.0 (MF2)** and **Unicode CLDR**, Verba enables developers to handle complex gender-specific forms and plural rules with mathematical precision and zero hydration flicker.
 
 The problem statement and concept direction are outlined in [verba.md](docs/ideas/verba.md), and the project foundation is established in the [Confirmed Statement of Intent](docs/intent/verba_intent.md).
+
+## Subdirectories & System Boundaries
+
+- [cmd](./cmd/README.md) - Command-line executables and entry points for the `verba` toolchain.
+- [internal](./internal/README.md) - Private compiler toolchain, AST extractor, PO parser/merger, and static contract checker.
+- [runtime](./runtime/README.md) - High-performance, zero-parser runtime readers across Go, C99 (`libverba`), JavaScript/TypeScript, Python, and Rust.
+- [examples](./examples/README.md) - Runnable reference applications demonstrating full-stack SSR and client hydration parity.
+- [docs](./docs/README.md) - Architecture decision records (ADRs), developer guides, specifications, project intent charters, and execution plans.
+
+## Global Invariants
+
+- **Zero-Parser Runtimes**: Runtimes (Go, Python, JS, Rust, C) must NEVER embed an MF2 parser or full Unicode CLDR database. All selection logic, decision trees, and plural modulo rules are pre-compiled into `sMO` binaries Ahead-of-Time by `verba compile`.
+- **Binary Layout Rules (`sMO`)**:
+  - Primary header is strictly **32 bytes** with magic signature `VERB` (`0x56 0x45 0x52 0x42`).
+  - All multi-byte integers (`uint16`, `uint32`, `uint64`) are **Standard Little-Endian (LE)**.
+  - All sub-tables, hash index arrays, and 64-bit integer values MUST align to **8-byte boundaries** (`offset % 8 === 0`).
+- **CLDR Modulo Bytecode**: Plural evaluation must use the compact 8-byte modulo bytecode (`[Type, Operand, Modulus, Min, Max]`) embedded in the `sMO` header. Never rely on host `Intl.PluralRules` directly for selection.
+- **Dual-Mode Envelope**:
+  - Mode A (Standard Gettext Plurals): Simple 1D count strings use `msgid_plural` and `msgstr[N]`. Never emit `msgstr[0]` without `msgid_plural`.
+  - Mode B (Multidimensional MF2): Complex rules use official Unicode LDML 45+ MF2 syntax (`.match $var`, `{{...}}`, `*`) inside `msgstr` flagged with `#, mf2-format`.
+- **Zero-Allocation Hot Path**: Static string lookups in runtime readers must avoid heap allocations on the hot path using streaming hashing and pre-allocated buffers.
+
+## Global Side Effects
+
+- **Filesystem Artifacts**: CLI and compilation pipelines write compiled binary `.smo` files, template `.pot` files, and merged `.po` files to local disk.
+- **Pure Memory Runtimes**: Runtime readers operate directly on mapped memory or byte buffers with zero external network or database side effects.
+
+## System Verification
+
+- Lint Markdown Docs: `npm run lint:md`
+- Format Markdown Docs: `npm run format:md`
+- Run Go Tests: `go test -v ./...`
+- Go Zero-Allocation Benchmarks: `go test -bench=. -benchmem ./...`
+- Run C Core Tests: `make -C runtime/core test`
+- Run JavaScript Tests: `npm test --prefix runtime/js`
+- Run Python Tests: `python3 -m unittest discover -s runtime/python/tests`
+- Run Rust Tests: `cargo test --manifest-path runtime/rust/Cargo.toml`
+- Run SSR Hydration Parity Test: `go test -v ./examples/fullstack-ssr/... && node ./examples/fullstack-ssr/test.mjs`
+
+---
 
 ## Quick Start
 
@@ -66,9 +106,9 @@ const msg = verba.t("items_count", { count: 5 }, { context: "cart" });
 
 ```python
 # Python (zero-copy memoryview)
-from verba import Verba
-v = Verba.from_file("locales/it.smo", default_locale="it")
-msg = v.t("items_count", {"count": 5}, context="cart")
+from verba import Catalog
+cat = Catalog.from_file("locales/it.smo")
+msg = cat.t("items_count", {"count": 5}, context="cart")
 ```
 
 ```c
@@ -119,6 +159,7 @@ Key architectural decisions are recorded in `docs/decisions/` under the [ADR con
 ### Plans & Roadmap
 
 - **[Development Roadmap](docs/plans/development_roadmap.md)**: Phased implementation plan across toolchain, runtimes, and ecosystem verification.
+- **[Implementation Plans](docs/plans/README.md)**: Master index, dependency DAG, and execution status for all 20 tactical implementation plans.
 
 ---
 
