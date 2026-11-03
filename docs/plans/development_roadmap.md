@@ -52,3 +52,15 @@ _Objective: Performance validation and public release._
 
 - [ ] **Task 4.1: Performance Benchmarking.** Measure $O(1)$ lookup latency, memory consumption, and binary file size against standard gettext and ICU.
 - [ ] **Task 4.2: Public Documentation & RFC Launch.** Prepare public documentation, release packages on npm, Go package index, and PyPI.
+
+---
+
+## Phase 5: Website, Ecosystem Expansion & Mobile
+
+_Objective: Official documentation website, standalone reference implementations, GNU Gettext migration bridges, and Android/Kotlin mobile support._
+
+- [ ] **Task 5.1: Unified Documentation Website (Plan 020).** Build single Astro 7.4+ project hosting marketing landing page and Starlight documentation with Open Props 1.7+ design tokens and interactive Svelte 5 components (`LanguageTabs.svelte`, `PluralPlayground.svelte`).
+- [ ] **Task 5.2: Lean Standalone Reference Examples (Plan 021).** Implement standalone, fully runnable reference projects for Python FastAPI, Rust Clap CLI, and Node.js Fastify.
+- [ ] **Task 5.3: GNU Gettext Migration Reference Ports (Plan 022).** Implement drop-in replacement reference projects for C99 GNOME GTK4 (`libverba.a`) and dual POSIX C / Rust CLI tools.
+- [ ] **Task 5.4: Android XML Resource Bridge & Rejection Gate (Plan 023).** Implement inbound extraction of Android XML strings/plurals to PO and outbound export to Android XML with strict `E_UNSUPPORTED_MF2` compile-time rejection gate for Mode B MF2 entries.
+- [ ] **Task 5.5: Native Kotlin Runtime & Android Compose Reference (Plan 024).** Implement zero-parser JVM/Kotlin reader with pure `XxHash64`, embedded CLDR modulo evaluator, thread-safe `object Verba` singleton registry, and Jetpack Compose sample app with uncompressed asset mapping.
