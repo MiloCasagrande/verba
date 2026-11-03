@@ -13,7 +13,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=== Building Verba CLI for action tests ==="
-go build -o "$VERBA_BIN" "$REPO_ROOT/cmd/verba"
+(cd "$REPO_ROOT" && go build -o "$VERBA_BIN" ./cmd/verba)
 
 export VERBA_BIN
 export PATH="$(dirname "$VERBA_BIN"):$PATH"

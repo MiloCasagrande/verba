@@ -13,6 +13,9 @@ cd "$TARGET_DIR"
 echo "==> Verba CI Verification: running in $(pwd)"
 
 # 1. Locate Verba binary
+TEMP_CLI=""
+# ponytail: single EXIT trap cleans up temp CLI binary on both success and set -e failure
+trap 'rm -f "$TEMP_CLI"' EXIT
 if [ -n "$VERBA_BIN" ] && [ -x "$VERBA_BIN" ]; then
     CLI="$VERBA_BIN"
 elif command -v verba >/dev/null 2>&1; then
@@ -22,7 +25,7 @@ elif [ -x "$REPO_ROOT/bin/verba" ]; then
 else
     echo "==> Building Verba CLI..."
     TEMP_CLI="$(mktemp /tmp/verba_cli_XXXXXX)"
-    go build -o "$TEMP_CLI" "$REPO_ROOT/cmd/verba"
+    (cd "$REPO_ROOT" && go build -o "$TEMP_CLI" ./cmd/verba)
     CLI="$TEMP_CLI"
 fi
 

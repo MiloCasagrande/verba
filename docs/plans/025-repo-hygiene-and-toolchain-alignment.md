@@ -52,16 +52,16 @@ Task 1: .gitignore scoping & git staging of 5 benchmark files
 
 **Acceptance criteria:**
 
-- [ ] `.gitignore` replaces `bench*` with `/runtime/core/bench` and adds `!testdata/fixtures/*.smo` under `*.smo`.
-- [ ] `git check-ignore runtime/rust/examples/bench.rs runtime/core/tests/bench.c runtime/js/test/bench.mjs runtime/python/tests/bench.py scripts/benchmark_runtimes.sh testdata/fixtures/minimal.smo testdata/fixtures/bidi.smo` exits with code `1` (none ignored).
-- [ ] `git check-ignore runtime/core/bench locales/en.smo` exits with code `0` (both ignored).
-- [ ] All 5 benchmark files are staged in Git (`git ls-files` lists all 5).
+- [x] `.gitignore` replaces `bench*` with `/runtime/core/bench` and adds `!testdata/fixtures/*.smo` under `*.smo`.
+- [x] `git check-ignore runtime/rust/examples/bench.rs runtime/core/tests/bench.c runtime/js/test/bench.mjs runtime/python/tests/bench.py scripts/benchmark_runtimes.sh testdata/fixtures/minimal.smo testdata/fixtures/bidi.smo` exits with code `1` (none ignored).
+- [x] `git check-ignore runtime/core/bench locales/en.smo` exits with code `0` (both ignored).
+- [x] All 5 benchmark files are staged in Git (`git ls-files` lists all 5).
 
 **Verification:**
 
-- [ ] Tests pass: `cargo test --manifest-path runtime/rust/Cargo.toml`
-- [ ] Build succeeds: `make -C runtime/core test && make -C runtime/core bench && make -C runtime/core clean`
-- [ ] Manual check: `git status -s` shows the 5 benchmark files staged.
+- [x] Tests pass: `cargo test --manifest-path runtime/rust/Cargo.toml`
+- [x] Build succeeds: `make -C runtime/core test && make -C runtime/core bench && make -C runtime/core clean`
+- [x] Manual check: `git status -s` shows the 5 benchmark files staged.
 
 **Dependencies:** None
 
@@ -84,15 +84,15 @@ Task 1: .gitignore scoping & git staging of 5 benchmark files
 
 **Acceptance criteria:**
 
-- [ ] `build_smo(flags: int = 0) -> bytes` passes `flags` to `struct.pack("<4sHHHHIQQ", ...)`.
-- [ ] `python3 scripts/generate_golden_smo.py` writes both `testdata/fixtures/minimal.smo` (288 bytes, byte 6 = `0x00`) and `testdata/fixtures/bidi.smo` (288 bytes, byte 6 = `0x04`).
-- [ ] `testdata/fixtures/bidi.smo` is staged in Git.
+- [x] `build_smo(flags: int = 0) -> bytes` passes `flags` to `struct.pack("<4sHHHHIQQ", ...)`.
+- [x] `python3 scripts/generate_golden_smo.py` writes both `testdata/fixtures/minimal.smo` (288 bytes, byte 6 = `0x00`) and `testdata/fixtures/bidi.smo` (288 bytes, byte 6 = `0x04`).
+- [x] `testdata/fixtures/bidi.smo` is staged in Git.
 
 **Verification:**
 
-- [ ] Tests pass: `python3 scripts/verify_smo_alignment.py testdata/fixtures/minimal.smo && python3 scripts/verify_smo_alignment.py testdata/fixtures/bidi.smo`
-- [ ] Build succeeds: `go test -v ./runtime/go/...`
-- [ ] Manual check: `git ls-files testdata/fixtures/bidi.smo` outputs `testdata/fixtures/bidi.smo`.
+- [x] Tests pass: `python3 scripts/verify_smo_alignment.py testdata/fixtures/minimal.smo && python3 scripts/verify_smo_alignment.py testdata/fixtures/bidi.smo`
+- [x] Build succeeds: `go test -v ./runtime/go/...`
+- [x] Manual check: `git ls-files testdata/fixtures/bidi.smo` outputs `testdata/fixtures/bidi.smo`.
 
 **Dependencies:** Task 1
 
@@ -107,9 +107,9 @@ Task 1: .gitignore scoping & git staging of 5 benchmark files
 
 ### Checkpoint: After Tasks 1–2
 
-- [ ] All 5 benchmark files and `testdata/fixtures/bidi.smo` are tracked in Git
-- [ ] `cargo test --manifest-path runtime/rust/Cargo.toml` passes all 8 integration tests and unit tests
-- [ ] Both `minimal.smo` and `bidi.smo` pass `scripts/verify_smo_alignment.py`
+- [x] All 5 benchmark files and `testdata/fixtures/bidi.smo` are tracked in Git
+- [x] `cargo test --manifest-path runtime/rust/Cargo.toml` passes all 8 integration tests and unit tests
+- [x] Both `minimal.smo` and `bidi.smo` pass `scripts/verify_smo_alignment.py`
 
 ---
 
@@ -121,16 +121,16 @@ Task 1: .gitignore scoping & git staging of 5 benchmark files
 
 **Acceptance criteria:**
 
-- [ ] `.github/workflows/ci.yml` uses `go-version: "1.27"` in both `test-go` and `verba-action-check`.
-- [ ] `scripts/run_ci_checks.sh` registers `trap 'rm -f "$TEMP_CLI"' EXIT` and builds `./cmd/verba` inside `(cd "$REPO_ROOT" && ...)`.
-- [ ] `tests/test_ci_action.sh` builds `./cmd/verba` inside `(cd "$REPO_ROOT" && ...)` and passes when invoked from `/tmp`.
-- [ ] `docs/plans/README.md` status row for Plan `025` is updated to `DONE`.
+- [x] `.github/workflows/ci.yml` uses `go-version: "1.27"` in both `test-go` and `verba-action-check`.
+- [x] `scripts/run_ci_checks.sh` registers `trap 'rm -f "$TEMP_CLI"' EXIT` and builds `./cmd/verba` inside `(cd "$REPO_ROOT" && ...)`.
+- [x] `tests/test_ci_action.sh` builds `./cmd/verba` inside `(cd "$REPO_ROOT" && ...)` and passes when invoked from `/tmp`.
+- [x] `docs/plans/README.md` status row for Plan `025` is updated to `DONE`.
 
 **Verification:**
 
-- [ ] Tests pass: `(repo=$PWD; cd /tmp && bash "$repo/tests/test_ci_action.sh")` exits `0` (`Passed: 3, Failed: 0`)
-- [ ] Build succeeds: `go test -v ./...`
-- [ ] Manual check: `npm run format:md && npm run lint:md` exits `0` with `0` errors.
+- [x] Tests pass: `(repo=$PWD; cd /tmp && bash "$repo/tests/test_ci_action.sh")` exits `0` (`Passed: 3, Failed: 0`)
+- [x] Build succeeds: `go test -v ./...`
+- [x] Manual check: `npm run format:md && npm run lint:md` exits `0` with `0` errors.
 
 **Dependencies:** Task 1, Task 2
 
@@ -147,9 +147,9 @@ Task 1: .gitignore scoping & git staging of 5 benchmark files
 
 ### Checkpoint: Complete
 
-- [ ] All acceptance criteria across Tasks 1–3 met
-- [ ] `npm run format:md && npm run lint:md` exits `0`
-- [ ] Ready for review
+- [x] All acceptance criteria across Tasks 1–3 met
+- [x] `npm run format:md && npm run lint:md` exits `0`
+- [x] Ready for review
 
 ## Risks and Mitigations
 
