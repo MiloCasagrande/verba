@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go (`internal/translate`, `internal/cli`), REST API / Gemini API, Mock provider for testing.
 
-**Spec:** [`docs/specs/extraction_engine.md`](../docs/specs/extraction_engine.md), [`docs/decisions/0001-po-envelope-with-mf2-syntax.md`](../docs/decisions/0001-po-envelope-with-mf2-syntax.md), and [`docs/specs/core_architecture.md`](../docs/specs/core_architecture.md).
+**Spec:** [`docs/specs/extraction_engine.md`](../specs/extraction_engine.md), [`docs/decisions/0001-po-envelope-with-mf2-syntax.md`](../decisions/0001-po-envelope-with-mf2-syntax.md), and [`docs/specs/core_architecture.md`](../specs/core_architecture.md).
 
 ---
 

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go, Node.js, Python, Rust, Bash test runner, JSON reporting.
 
-**Spec:** [`docs/specs/core_architecture.md`](../docs/specs/core_architecture.md), [`docs/decisions/0004-isomorphic-runtime-canonical-cldr.md`](../docs/decisions/0004-isomorphic-runtime-canonical-cldr.md), and [`docs/decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md`](../docs/decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md).
+**Spec:** [`docs/specs/core_architecture.md`](../specs/core_architecture.md), [`docs/decisions/0004-isomorphic-runtime-canonical-cldr.md`](../decisions/0004-isomorphic-runtime-canonical-cldr.md), and [`docs/decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md`](../decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md).
 
 ## Global Constraints
 

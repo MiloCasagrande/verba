@@ -24,8 +24,8 @@ A common defect in localization occurs when a translator references a variable (
 ## Official Sources & Documentation Citations
 
 - **Unicode MessageFormat 2.0 (LDML 45+)**: Variable references (`$var`) and expression syntax (`https://unicode.org/reports/tr45/tr45-1.html`).
-- **Verba Boundary & Discovery Specification**: [`docs/specs/discovery_and_boundaries.md`](../docs/specs/discovery_and_boundaries.md).
-- **Roadmap Task 1.6**: Static Contract Validation ([`docs/plans/development_roadmap.md`](../docs/plans/development_roadmap.md)).
+- **Verba Boundary & Discovery Specification**: [`docs/specs/discovery_and_boundaries.md`](../specs/discovery_and_boundaries.md).
+- **Roadmap Task 1.6**: Static Contract Validation ([`docs/plans/development_roadmap.md`](../plans/development_roadmap.md)).
 
 ## Current state
 

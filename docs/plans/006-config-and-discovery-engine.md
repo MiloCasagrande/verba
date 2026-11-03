@@ -19,14 +19,14 @@
 
 ## Why this matters
 
-Before the Tree-sitter extractor can scan a repository, `verba` must understand project boundaries, file include/exclude patterns, source languages, and extraction markers. As specified in [`docs/specs/discovery_and_boundaries.md`](../docs/specs/discovery_and_boundaries.md), `verba` supports zero-config operation with sensible defaults, while allowing fine-grained customization through `verba.config.json` (such as non-English source locales, monorepo boundaries, custom markers like `t()`, and ignore lists).
+Before the Tree-sitter extractor can scan a repository, `verba` must understand project boundaries, file include/exclude patterns, source languages, and extraction markers. As specified in [`docs/specs/discovery_and_boundaries.md`](../specs/discovery_and_boundaries.md), `verba` supports zero-config operation with sensible defaults, while allowing fine-grained customization through `verba.config.json` (such as non-English source locales, monorepo boundaries, custom markers like `t()`, and ignore lists).
 
 ## Official Sources & Documentation Citations
 
 - **Go Standard Library `encoding/json`**: Official docs for strict unmarshaling and struct field tags (`https://pkg.go.dev/encoding/json`).
 - **Go Standard Library `path/filepath`**: Official docs for path matching and cross-platform path normalization (`https://pkg.go.dev/path/filepath`).
-- **Verba Boundary Specification**: [`docs/specs/discovery_and_boundaries.md`](../docs/specs/discovery_and_boundaries.md) (anchors root discovery to `.git` or `verba.config.json`).
-- **ADR-003**: Configurable extraction markers and non-English source locales ([`docs/decisions/0003-tree-sitter-extraction-configurable-markers.md`](../docs/decisions/0003-tree-sitter-extraction-configurable-markers.md)).
+- **Verba Boundary Specification**: [`docs/specs/discovery_and_boundaries.md`](../specs/discovery_and_boundaries.md) (anchors root discovery to `.git` or `verba.config.json`).
+- **ADR-003**: Configurable extraction markers and non-English source locales ([`docs/decisions/0003-tree-sitter-extraction-configurable-markers.md`](../decisions/0003-tree-sitter-extraction-configurable-markers.md)).
 
 ## Current state
 

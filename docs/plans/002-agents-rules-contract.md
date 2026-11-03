@@ -112,9 +112,9 @@ Before concluding any task or PR, run the following verification gates:
 
 ## 4. Key References
 
-- **ADRs**: Read [`docs/decisions/`](docs/decisions/) before modifying binary formats, PO envelopes, or extraction rules.
-- **Binary Format**: Read [`docs/specs/data_model_and_format.md`](docs/specs/data_model_and_format.md) for exact byte structures.
-- **Extraction Rules**: Read [`docs/specs/discovery_and_boundaries.md`](docs/specs/discovery_and_boundaries.md).
+- **ADRs**: Read [`docs/decisions/`](../decisions/) before modifying binary formats, PO envelopes, or extraction rules.
+- **Binary Format**: Read [`docs/specs/data_model_and_format.md`](../specs/data_model_and_format.md) for exact byte structures.
+- **Extraction Rules**: Read [`docs/specs/discovery_and_boundaries.md`](../specs/discovery_and_boundaries.md).
 ````
 
 **Verify**: `cat AGENTS.md | grep "Architectural Invariants"` $\rightarrow$ outputs section header.

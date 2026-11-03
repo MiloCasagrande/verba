@@ -24,7 +24,7 @@ Roadmap Task 1.2 requires the `verba` CLI to be implemented in Go and cross-comp
 ## Current state
 
 - No Go workspace or `go.mod` exists.
-- Specification in [`docs/specs/extraction_engine.md`](docs/specs/extraction_engine.md) defines 5 core commands:
+- Specification in [`docs/specs/extraction_engine.md`](../specs/extraction_engine.md) defines 5 core commands:
   - `verba extract`
   - `verba init <locale>`
   - `verba merge [locale]`

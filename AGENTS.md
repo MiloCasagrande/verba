@@ -23,13 +23,13 @@ Welcome to **Verba** (_Words, everywhere_). This document defines the engineerin
 
 ```text
 ├── docs/
-│   ├── decisions/       # Architecture Decision Records (ADR-001 to ADR-004)
+│   ├── decisions/       # Architecture Decision Records (ADR-001 to ADR-006)
+│   ├── egm/             # EGM reviews, reports, and drift detection
 │   ├── guides/          # User guides (getting_started.md, verification_and_testing.md)
 │   ├── ideas/           # Refined product concepts (verba.md)
 │   ├── intent/          # Confirmed Statement of Intent (verba_intent.md)
-│   ├── plans/           # Phased roadmap (development_roadmap.md)
+│   ├── plans/           # Phased roadmap and tactical implementation plans (001-019)
 │   └── specs/           # Technical specifications (sMO binary format, extraction)
-├── plans/               # Handoff implementation plans for executor agents
 ├── package.json         # Node.js documentation & linting toolchain
 └── AGENTS.md            # This agent rules file
 ```
@@ -52,3 +52,9 @@ Before concluding any task or PR, run the following verification gates:
 - **ADRs**: Read [`docs/decisions/`](docs/decisions/) before modifying binary formats, PO envelopes, or extraction rules.
 - **Binary Format**: Read [`docs/specs/data_model_and_format.md`](docs/specs/data_model_and_format.md) for exact byte structures.
 - **Extraction Rules**: Read [`docs/specs/discovery_and_boundaries.md`](docs/specs/discovery_and_boundaries.md).
+
+---
+
+## 5. EGM (Elephant-and-Goldfish Model) Guidelines
+
+All EGM review reports, resolution documents, drift reports, design drafts, and concept briefs MUST strictly be stored under the `docs/` hierarchy (e.g. `docs/egm/`, `docs/plans/`, `docs/decisions/`). Never emit EGM reports or design documents into the repository root.

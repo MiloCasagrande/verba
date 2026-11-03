@@ -19,7 +19,7 @@
 
 ## Why this matters
 
-GNU Gettext `.po` files remain the universal lingua franca for human translators and TMS platforms (Crowdin, Transifex, Weblate). As established in [ADR-001](../docs/decisions/0001-po-envelope-with-mf2-syntax.md), Verba uses a Dual-Mode PO Envelope:
+GNU Gettext `.po` files remain the universal lingua franca for human translators and TMS platforms (Crowdin, Transifex, Weblate). As established in [ADR-001](../decisions/0001-po-envelope-with-mf2-syntax.md), Verba uses a Dual-Mode PO Envelope:
 
 1. **Mode A (Standard Gettext Plurals)**: Emits `msgid`, `msgid_plural`, and `msgstr[N]` for simple 1D plurals, preserving 100% backward compatibility with legacy tooling.
 2. **Mode B (Multidimensional MF2 Envelopes)**: Emits official Unicode LDML 45+ MF2 syntax inside `msgstr` flagged with `#, mf2-format`. Never emit `msgstr[0]` without `msgid_plural`.
@@ -30,7 +30,7 @@ This plan implements the POT serializer, `verba init <locale>`, and `verba merge
 
 - **GNU gettext PO Format Specification**: Official grammar for headers, flags, contexts, and plural strings (`https://www.gnu.org/software/gettext/manual/html_node/PO-Files.html`).
 - **Unicode MessageFormat 2.0 (LDML 45+)**: Syntax rules for pattern elements and match blocks (`https://unicode.org/reports/tr45/tr45-1.html`).
-- **ADR-001**: Dual-Mode PO Envelope with MF2 Syntax ([`docs/decisions/0001-po-envelope-with-mf2-syntax.md`](../docs/decisions/0001-po-envelope-with-mf2-syntax.md)).
+- **ADR-001**: Dual-Mode PO Envelope with MF2 Syntax ([`docs/decisions/0001-po-envelope-with-mf2-syntax.md`](../decisions/0001-po-envelope-with-mf2-syntax.md)).
 
 ## Current state
 

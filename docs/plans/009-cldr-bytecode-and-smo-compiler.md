@@ -19,15 +19,15 @@
 
 ## Why this matters
 
-Verba runtimes (Go, JS, Python, Rust) are zero-parser runtimes. They never parse MF2 syntax or query full ICU/CLDR databases at runtime. Instead, the Ahead-of-Time compiler (`verba compile`) translates `.po` files into the compact, 8-byte aligned `sMO` binary format specified in [ADR-002](../docs/decisions/0002-smo-binary-format-decision-trees.md), [ADR-004](../docs/decisions/0004-isomorphic-runtime-canonical-cldr.md), and [`docs/specs/data_model_and_format.md`](../docs/specs/data_model_and_format.md). This compiler enforces the zero-collision 64-bit hash guarantee, compiles CLDR modulo bytecode, and deduplicates jump matrix variants via string interning.
+Verba runtimes (Go, JS, Python, Rust) are zero-parser runtimes. They never parse MF2 syntax or query full ICU/CLDR databases at runtime. Instead, the Ahead-of-Time compiler (`verba compile`) translates `.po` files into the compact, 8-byte aligned `sMO` binary format specified in [ADR-002](../decisions/0002-smo-binary-format-decision-trees.md), [ADR-004](../decisions/0004-isomorphic-runtime-canonical-cldr.md), and [`docs/specs/data_model_and_format.md`](../specs/data_model_and_format.md). This compiler enforces the zero-collision 64-bit hash guarantee, compiles CLDR modulo bytecode, and deduplicates jump matrix variants via string interning.
 
 ## Official Sources & Documentation Citations
 
 - **Unicode CLDR Plural Rules**: Modulo arithmetic operands ($n, i, v, f, t, w$) and category definitions (`https://www.unicode.org/reports/tr35/tr35-numbers.html#Plural_Rules_Syntax`).
 - **xxHash 64-bit Algorithm**: `github.com/cespare/xxhash/v2` documentation and specification (`https://cyan4973.github.io/xxHash/`).
-- **Verba Binary Layout & Alignment Specification**: [`docs/specs/data_model_and_format.md`](../docs/specs/data_model_and_format.md).
-- **ADR-002**: sMO Binary Format & Decision Trees ([`docs/decisions/0002-smo-binary-format-decision-trees.md`](../docs/decisions/0002-smo-binary-format-decision-trees.md)).
-- **ADR-004**: Isomorphic Runtime & Canonical CLDR Bytecode ([`docs/decisions/0004-isomorphic-runtime-canonical-cldr.md`](../docs/decisions/0004-isomorphic-runtime-canonical-cldr.md)).
+- **Verba Binary Layout & Alignment Specification**: [`docs/specs/data_model_and_format.md`](../specs/data_model_and_format.md).
+- **ADR-002**: sMO Binary Format & Decision Trees ([`docs/decisions/0002-smo-binary-format-decision-trees.md`](../decisions/0002-smo-binary-format-decision-trees.md)).
+- **ADR-004**: Isomorphic Runtime & Canonical CLDR Bytecode ([`docs/decisions/0004-isomorphic-runtime-canonical-cldr.md`](../decisions/0004-isomorphic-runtime-canonical-cldr.md)).
 
 ## Current state
 

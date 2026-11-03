@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go (`net/http`, `html/template`), JavaScript (ESM, Browser `<script type="module">`), TypeScript, HTML5.
 
-**Spec:** [`docs/specs/core_architecture.md`](../docs/specs/core_architecture.md), [`docs/decisions/0004-isomorphic-runtime-canonical-cldr.md`](../docs/decisions/0004-isomorphic-runtime-canonical-cldr.md), and [`docs/guides/getting_started.md`](../docs/guides/getting_started.md).
+**Spec:** [`docs/specs/core_architecture.md`](../specs/core_architecture.md), [`docs/decisions/0004-isomorphic-runtime-canonical-cldr.md`](../decisions/0004-isomorphic-runtime-canonical-cldr.md), and [`docs/guides/getting_started.md`](../guides/getting_started.md).
 
 ---
 

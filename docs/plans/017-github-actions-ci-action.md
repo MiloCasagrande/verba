@@ -8,7 +8,7 @@
 
 **Tech Stack:** GitHub Actions (Composite Actions), Go, Bash, Python (alignment verification).
 
-**Spec:** [`docs/specs/extraction_engine.md`](../docs/specs/extraction_engine.md), [`docs/specs/core_architecture.md`](../docs/specs/core_architecture.md).
+**Spec:** [`docs/specs/extraction_engine.md`](../specs/extraction_engine.md), [`docs/specs/core_architecture.md`](../specs/core_architecture.md).
 
 ---
 

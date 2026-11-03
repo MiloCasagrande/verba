@@ -19,11 +19,11 @@
 
 ## Why this matters
 
-[`docs/specs/data_model_and_format.md`](docs/specs/data_model_and_format.md) specifies the `sMO` format in prose and ASCII diagrams. However, implementing zero-parser readers across Go, Python, TypeScript, and Rust without a byte-exact ground-truth reference file risks subtle, divergent parsing bugs (endianness mismatches, offset alignment errors, incorrect modulo bytecode evaluations). Creating a deterministic golden binary generator and reference fixture (`testdata/fixtures/minimal.smo`) establishes the universal test vector that proves all 4 runtimes can parse the exact same binary before the `verba compile` CLI is even built.
+[`docs/specs/data_model_and_format.md`](../specs/data_model_and_format.md) specifies the `sMO` format in prose and ASCII diagrams. However, implementing zero-parser readers across Go, Python, TypeScript, and Rust without a byte-exact ground-truth reference file risks subtle, divergent parsing bugs (endianness mismatches, offset alignment errors, incorrect modulo bytecode evaluations). Creating a deterministic golden binary generator and reference fixture (`testdata/fixtures/minimal.smo`) establishes the universal test vector that proves all 4 runtimes can parse the exact same binary before the `verba compile` CLI is even built.
 
 ## Current state
 
-- Binary layout defined in [`docs/specs/data_model_and_format.md`](docs/specs/data_model_and_format.md):
+- Binary layout defined in [`docs/specs/data_model_and_format.md`](../specs/data_model_and_format.md):
   - 32-byte header with magic `VERB` (`0x56 0x45 0x52 0x42`)
   - 8-byte alignment on all tables (`offset % 8 === 0`)
   - CLDR modulo bytecode instructions (`[Type, Operand, Modulus, Min, Max]`)

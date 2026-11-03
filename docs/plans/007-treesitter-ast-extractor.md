@@ -19,14 +19,14 @@
 
 ## Why this matters
 
-Regex-based extraction is notoriously fragile across multiline strings, nested templates, JSX/TSX expressions, and Python f-strings. As established in [ADR-003](../docs/decisions/0003-tree-sitter-extraction-configurable-markers.md) and [`docs/specs/extraction_engine.md`](../docs/specs/extraction_engine.md), Verba extracts translatable strings via Concrete Syntax Tree (CST) queries using Tree-sitter. This guarantees 100% syntactic precision, supports configurable markers (`t()`, `translate()`), extracts translator comments (`//.`), disambiguation context (`msgctxt`), and discovers latent variables (`vars: [...]`).
+Regex-based extraction is notoriously fragile across multiline strings, nested templates, JSX/TSX expressions, and Python f-strings. As established in [ADR-003](../decisions/0003-tree-sitter-extraction-configurable-markers.md) and [`docs/specs/extraction_engine.md`](../specs/extraction_engine.md), Verba extracts translatable strings via Concrete Syntax Tree (CST) queries using Tree-sitter. This guarantees 100% syntactic precision, supports configurable markers (`t()`, `translate()`), extracts translator comments (`//.`), disambiguation context (`msgctxt`), and discovers latent variables (`vars: [...]`).
 
 ## Official Sources & Documentation Citations
 
 - **Tree-sitter Query Syntax**: Official specification for S-expression pattern matching (`https://tree-sitter.github.io/tree-sitter/using-parsers#pattern-matching-with-queries`).
 - **Tree-sitter Go Bindings**: `github.com/smacker/go-tree-sitter` (or official `tree-sitter/go-tree-sitter`) for executing AST queries in Go.
-- **Verba Extraction Specification**: [`docs/specs/extraction_engine.md`](../docs/specs/extraction_engine.md) (AST query patterns for Go, TypeScript/JavaScript, and Python).
-- **ADR-003**: Configurable extraction markers and non-English source locales ([`docs/decisions/0003-tree-sitter-extraction-configurable-markers.md`](../docs/decisions/0003-tree-sitter-extraction-configurable-markers.md)).
+- **Verba Extraction Specification**: [`docs/specs/extraction_engine.md`](../specs/extraction_engine.md) (AST query patterns for Go, TypeScript/JavaScript, and Python).
+- **ADR-003**: Configurable extraction markers and non-English source locales ([`docs/decisions/0003-tree-sitter-extraction-configurable-markers.md`](../decisions/0003-tree-sitter-extraction-configurable-markers.md)).
 
 ## Current state
 

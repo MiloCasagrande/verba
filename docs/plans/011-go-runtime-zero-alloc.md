@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.22+, `github.com/cespare/xxhash/v2`, `golang.org/x/sys` (for optional `mmap`).
 
-**Spec:** [`docs/specs/data_model_and_format.md`](../docs/specs/data_model_and_format.md), [`docs/specs/core_architecture.md`](../docs/specs/core_architecture.md), [`docs/decisions/0002-smo-binary-format-decision-trees.md`](../docs/decisions/0002-smo-binary-format-decision-trees.md), [`docs/decisions/0004-isomorphic-runtime-canonical-cldr.md`](../docs/decisions/0004-isomorphic-runtime-canonical-cldr.md), and [`docs/decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md`](../docs/decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md).
+**Spec:** [`docs/specs/data_model_and_format.md`](../specs/data_model_and_format.md), [`docs/specs/core_architecture.md`](../specs/core_architecture.md), [`docs/decisions/0002-smo-binary-format-decision-trees.md`](../decisions/0002-smo-binary-format-decision-trees.md), [`docs/decisions/0004-isomorphic-runtime-canonical-cldr.md`](../decisions/0004-isomorphic-runtime-canonical-cldr.md), and [`docs/decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md`](../decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md).
 
 ## Global Constraints
 
