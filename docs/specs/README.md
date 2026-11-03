@@ -13,3 +13,4 @@ This directory houses technical specifications detailing the binary layout, extr
 - [Architecture Comparison](./architecture_comparison.md) - Comparative analysis against legacy PEL and MF2 models.
 - [Runtime Benchmarks](./runtime_benchmarks.md) - Empirical benchmarks across Go, Rust, C, Python, and JavaScript/TypeScript.
 - [Over-The-Air Distribution & Worker Runtime](./ota_distribution_and_worker_runtime.md) - Specification for manifest signing, CDN sync, and Worker caching.
+- [Plan 025 Spec: Repository Hygiene & Toolchain Alignment](./025-repo-hygiene-and-toolchain-alignment.md) - Specification for `.gitignore` scoping, golden fixture generation, and Go/CI alignment.

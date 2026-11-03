@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# benchmark_runtimes.sh — Comparative cross-runtime performance benchmarking suite.
+
+set -e
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+
+echo "======================================================================"
+echo " Verba Cross-Runtime Empirical Benchmarks"
+echo " Platform: $(uname -s) $(uname -m)"
+echo "======================================================================"
+echo ""
+
+echo "--- 1. Go Zero-Allocation Runtime ---"
+go test -bench=BenchmarkStatic -benchmem ./runtime/go/... | grep -E "Benchmark|cpu|pkg"
+echo ""
+
+echo "--- 2. Native C Core Reader (C99, Apple Clang -O3) ---"
+make -C runtime/core bench --quiet
+make -C runtime/core clean --quiet
+echo ""
+
+echo "--- 3. Rust Zero-Copy Runtime (cargo --release) ---"
+cargo run --release --manifest-path runtime/rust/Cargo.toml --example bench --quiet
+echo ""
+
+echo "--- 4. JavaScript / TypeScript Runtime (Node.js V8) ---"
+node runtime/js/test/bench.mjs
+echo ""
+
+echo "--- 5. Python Zero-Parser Runtime (memoryview) ---"
+python3 runtime/python/tests/bench.py
+echo ""
+
+echo "======================================================================"
+echo " Benchmark suite completed successfully."
+echo "======================================================================"

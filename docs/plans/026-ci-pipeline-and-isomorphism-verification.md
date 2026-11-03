@@ -123,7 +123,7 @@ Update `.github/workflows/ci.yml` to include:
 
 - `lint-docs`: Prettier check (`npx prettier --check "**/*.md"`) and `npm run lint:md`.
 - `test-go`: `go test -v -race ./...`.
-- `test-runtimes`: Runs on `ubuntu-latest` with Go 1.22, Node 20, Python 3.12, Rust stable, and GCC/Clang:
+- `test-runtimes`: Runs on `ubuntu-latest` with Go 1.27, Node 20, Python 3.12, Rust stable, and GCC/Clang:
   - `cd runtime/js && npm ci && npm run build && npm test`
   - `python3 -m unittest discover -s runtime/python/tests`
   - `make -C runtime/core test`

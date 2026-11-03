@@ -25,7 +25,9 @@ liblexi*
 libverba*
 test_runtime
 runner
-bench*
+# ponytail: match exact C bench binary name (bench_bin) so bench.* source files are not masked
+bench_bin
+/runtime/core/bench
 
 # Rust / Target
 target/
@@ -51,4 +53,5 @@ venv/
 
 # Verba Binary & Cache Artifacts
 *.smo
+!testdata/fixtures/*.smo
 *.vmo
