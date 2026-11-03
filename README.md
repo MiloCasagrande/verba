@@ -159,7 +159,7 @@ Key architectural decisions are recorded in `docs/decisions/` under the [ADR con
 ### Plans & Roadmap
 
 - **[Development Roadmap](docs/plans/development_roadmap.md)**: Phased implementation plan across toolchain, runtimes, and ecosystem verification.
-- **[Implementation Plans](docs/plans/README.md)**: Master index, dependency DAG, and execution status for all 20 tactical implementation plans.
+- **[Implementation Plans](docs/plans/README.md)**: Master index, dependency DAG, and execution status for all tactical implementation plans (`001` through `041`).
 
 ---
 
