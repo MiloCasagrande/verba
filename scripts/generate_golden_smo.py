@@ -107,8 +107,8 @@ def pad_to_alignment(data: bytearray, alignment: int = 8) -> None:
         data.extend(b"\x00" * (alignment - rem))
 
 
-def build_smo() -> bytes:
-    """Constructs the minimal.smo binary vector with strict 8-byte alignment."""
+def build_smo(flags: int = 0) -> bytes:
+    """Constructs the golden sMO binary vector with strict 8-byte alignment."""
     buffer = bytearray()
 
     # Pre-calculate layout offsets:
@@ -204,7 +204,7 @@ def build_smo() -> bytes:
         "<4sHHHHIQQ",
         b"VERB",
         1,
-        0,
+        flags,
         1,
         0,
         32,
@@ -331,14 +331,15 @@ def build_smo() -> bytes:
 
 
 def main() -> int:
-    repo_root = Path(__file__).resolve().parent.parent
-    output_path = repo_root / "testdata" / "fixtures" / "minimal.smo"
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fixtures_dir = Path(__file__).resolve().parent.parent / "testdata" / "fixtures"
+    fixtures_dir.mkdir(parents=True, exist_ok=True)
 
-    smo_bytes = build_smo()
-    output_path.write_bytes(smo_bytes)
-
-    print(f"Generated golden sMO binary: {output_path} ({len(smo_bytes)} bytes)")
+    # ponytail: loop over (filename, flags) pairs instead of duplicating file-write boilerplate
+    for name, flags in (("minimal.smo", 0x0000), ("bidi.smo", 0x0004)):
+        out = fixtures_dir / name
+        smo_bytes = build_smo(flags)
+        out.write_bytes(smo_bytes)
+        print(f"Generated golden sMO binary: {out} ({len(smo_bytes)} bytes)")
     return 0
 
 
