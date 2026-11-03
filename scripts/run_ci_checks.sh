@@ -20,8 +20,6 @@ if [ -n "$VERBA_BIN" ] && [ -x "$VERBA_BIN" ]; then
     CLI="$VERBA_BIN"
 elif command -v verba >/dev/null 2>&1; then
     CLI="verba"
-elif [ -x "$REPO_ROOT/bin/verba" ]; then
-    CLI="$REPO_ROOT/bin/verba"
 else
     echo "==> Building Verba CLI..."
     TEMP_CLI="$(mktemp /tmp/verba_cli_XXXXXX)"

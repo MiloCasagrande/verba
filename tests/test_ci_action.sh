@@ -15,9 +15,6 @@ trap cleanup EXIT
 echo "=== Building Verba CLI for action tests ==="
 (cd "$REPO_ROOT" && go build -o "$VERBA_BIN" ./cmd/verba)
 
-export VERBA_BIN
-export PATH="$(dirname "$VERBA_BIN"):$PATH"
-
 echo "=== 1. Testing Valid Project ==="
 VALID_DIR="$TMP_DIR/valid_project"
 mkdir -p "$VALID_DIR/src" "$VALID_DIR/locales"
@@ -57,10 +54,19 @@ EOF
     git commit -m "initial commit" --quiet
 )
 
-# Run CI checks on valid project
+# ponytail: run Test 1 without VERBA_BIN exported to exercise run_ci_checks.sh fallback build + TEMP_CLI trap
 echo "Running CI checks on clean project..."
+BEFORE_TEMP_COUNT=$(find /tmp/ -maxdepth 1 -name 'verba_cli_*' 2>/dev/null | wc -l)
 bash "$REPO_ROOT/scripts/run_ci_checks.sh" "$VALID_DIR" "true" "true"
+AFTER_TEMP_COUNT=$(find /tmp/ -maxdepth 1 -name 'verba_cli_*' 2>/dev/null | wc -l)
+if [ "$BEFORE_TEMP_COUNT" -ne "$AFTER_TEMP_COUNT" ]; then
+    echo "[FAIL] run_ci_checks.sh leaked a temporary /tmp/verba_cli_* binary!"
+    exit 1
+fi
 echo "[PASS] Valid project passed CI checks."
+
+export VERBA_BIN
+export PATH="$(dirname "$VERBA_BIN"):$PATH"
 
 echo "=== 2. Testing Out-of-Sync POT (Strict Mode) ==="
 # Add a new string to source code without extracting

@@ -106,8 +106,10 @@ def main() -> int:
 TEMP_CLI=""
 # ponytail: single EXIT trap cleans up temp CLI binary on both success and set -e failure
 trap 'rm -f "$TEMP_CLI"' EXIT
-if [ -x "$REPO_ROOT/bin/verba" ]; then
-    CLI="$REPO_ROOT/bin/verba"
+if [ -n "$VERBA_BIN" ] && [ -x "$VERBA_BIN" ]; then
+    CLI="$VERBA_BIN"
+elif command -v verba >/dev/null 2>&1; then
+    CLI="verba"
 else
     echo "==> Building Verba CLI..."
     TEMP_CLI="$(mktemp /tmp/verba_cli_XXXXXX)"
@@ -139,7 +141,7 @@ fi
 
 ## Success Criteria
 
-1. `git check-ignore runtime/rust/examples/bench.rs runtime/core/tests/bench.c runtime/js/test/bench.mjs runtime/python/tests/bench.py scripts/benchmark_runtimes.sh testdata/fixtures/minimal.smo testdata/fixtures/bidi.smo` exits with code `1` (none ignored), while `git check-ignore runtime/core/bench locales/en.smo` exits with code `0` (both ignored).
+1. `git check-ignore runtime/rust/examples/bench.rs runtime/core/tests/bench.c runtime/js/test/bench.mjs runtime/python/tests/bench.py scripts/benchmark_runtimes.sh testdata/fixtures/minimal.smo testdata/fixtures/bidi.smo` exits with code `1` (none ignored), while `git check-ignore runtime/core/bench_bin locales/en.smo` exits with code `0` (both ignored).
 2. `python3 scripts/generate_golden_smo.py` deterministically writes both `testdata/fixtures/minimal.smo` (288 bytes, `flags=0x0000`) and `testdata/fixtures/bidi.smo` (288 bytes, `flags=0x0004`), and both pass `scripts/verify_smo_alignment.py`.
 3. `git ls-files` includes `testdata/fixtures/bidi.smo`, `runtime/core/tests/bench.c`, `runtime/rust/examples/bench.rs`, `runtime/js/test/bench.mjs`, `runtime/python/tests/bench.py`, and `scripts/benchmark_runtimes.sh`.
 4. `.github/workflows/ci.yml` specifies `go-version: "1.27"` matching local `go 1.27.3` in `go.mod`, and `go test -v ./...` passes.

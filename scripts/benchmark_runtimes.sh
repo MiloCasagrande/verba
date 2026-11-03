@@ -26,6 +26,8 @@ cargo run --release --manifest-path runtime/rust/Cargo.toml --example bench --qu
 echo ""
 
 echo "--- 4. JavaScript / TypeScript Runtime (Node.js V8) ---"
+# ponytail: build dist/index.js on demand if missing on a fresh clone
+[ -f runtime/js/dist/index.js ] || npm --prefix runtime/js run build --silent
 node runtime/js/test/bench.mjs
 echo ""
 

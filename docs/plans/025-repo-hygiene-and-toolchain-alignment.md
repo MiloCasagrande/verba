@@ -52,9 +52,9 @@ Task 1: .gitignore scoping & git staging of 5 benchmark files
 
 **Acceptance criteria:**
 
-- [x] `.gitignore` replaces `bench*` with `/runtime/core/bench` and adds `!testdata/fixtures/*.smo` under `*.smo`.
+- [x] `.gitignore` replaces `bench*` with `bench_bin` and adds `!testdata/fixtures/*.smo` under `*.smo`.
 - [x] `git check-ignore runtime/rust/examples/bench.rs runtime/core/tests/bench.c runtime/js/test/bench.mjs runtime/python/tests/bench.py scripts/benchmark_runtimes.sh testdata/fixtures/minimal.smo testdata/fixtures/bidi.smo` exits with code `1` (none ignored).
-- [x] `git check-ignore runtime/core/bench locales/en.smo` exits with code `0` (both ignored).
+- [x] `git check-ignore runtime/core/bench_bin locales/en.smo` exits with code `0` (both ignored).
 - [x] All 5 benchmark files are staged in Git (`git ls-files` lists all 5).
 
 **Verification:**
