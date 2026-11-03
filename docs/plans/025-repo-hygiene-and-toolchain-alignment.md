@@ -25,7 +25,7 @@
 
 ## Overview & Architecture Decisions
 
-1. **Scoped Binary Ignores (`.gitignore`)**: Replace `bench*` with `/runtime/core/bench` and add `!testdata/fixtures/*.smo` after `*.smo` so the 5 existing benchmark scripts (`bench.rs`, `bench.c`, `bench.mjs`, `bench.py`, `benchmark_runtimes.sh`) and `bidi.smo` are tracked by Git without rewriting any benchmark code (`ponytail: full`).
+1. **Scoped Binary Ignores (`.gitignore`)**: Replace `bench*` with `bench_bin` and add `!testdata/fixtures/*.smo` after `*.smo` so the 5 existing benchmark scripts (`bench.rs`, `bench.c`, `bench.mjs`, `bench.py`, `benchmark_runtimes.sh`) and `bidi.smo` are tracked by Git without rewriting any benchmark code (`ponytail: full`).
 2. **Deterministic Golden Fixture Loop (`scripts/generate_golden_smo.py`)**: Parameterize `build_smo(flags: int = 0) -> bytes` and loop over `(("minimal.smo", 0x0000), ("bidi.smo", 0x0004))` in `main()`.
 3. **Go 1.27 Alignment (`.github/workflows/ci.yml`)**: Bump `go-version: "1.22"` to `go-version: "1.27"` in `.github/workflows/ci.yml` to match `go.mod` (`go 1.27.3`). Skip modifying root `package.json` (no npm workspaces needed; YAGNI).
 4. **Subshell Build & Cleanup Trap (`scripts/run_ci_checks.sh`, `tests/test_ci_action.sh`)**: Wrap `go build` in `(cd "$REPO_ROOT" && ...)` so execution succeeds regardless of working directory, and register `trap 'rm -f "$TEMP_CLI"' EXIT` to prevent `/tmp/verba_cli_*` leaks.
@@ -48,7 +48,7 @@ Task 1: .gitignore scoping & git staging of 5 benchmark files
 
 ## Task 1: Scope `.gitignore` and stage existing benchmark files
 
-**Description:** Replace the wildcard `bench*` ignore rule with `/runtime/core/bench`, un-ignore `testdata/fixtures/*.smo`, and stage the 5 existing benchmark files (`runtime/core/tests/bench.c`, `runtime/rust/examples/bench.rs`, `runtime/js/test/bench.mjs`, `runtime/python/tests/bench.py`, `scripts/benchmark_runtimes.sh`) directly from disk without rewriting them.
+**Description:** Replace the wildcard `bench*` ignore rule with `bench_bin`, un-ignore `testdata/fixtures/*.smo`, and stage the 5 existing benchmark files (`runtime/core/tests/bench.c`, `runtime/rust/examples/bench.rs`, `runtime/js/test/bench.mjs`, `runtime/python/tests/bench.py`, `scripts/benchmark_runtimes.sh`) directly from disk without rewriting them.
 
 **Acceptance criteria:**
 

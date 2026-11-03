@@ -54,11 +54,11 @@ EOF
     git commit -m "initial commit" --quiet
 )
 
-# ponytail: run Test 1 without VERBA_BIN exported to exercise run_ci_checks.sh fallback build + TEMP_CLI trap
+# ponytail: pass VERBA_BIN="" in Test 1 to force run_ci_checks.sh fallback build + TEMP_CLI trap even if verba is on PATH
 echo "Running CI checks on clean project..."
-BEFORE_TEMP_COUNT=$(find /tmp/ -maxdepth 1 -name 'verba_cli_*' 2>/dev/null | wc -l)
-bash "$REPO_ROOT/scripts/run_ci_checks.sh" "$VALID_DIR" "true" "true"
-AFTER_TEMP_COUNT=$(find /tmp/ -maxdepth 1 -name 'verba_cli_*' 2>/dev/null | wc -l)
+BEFORE_TEMP_COUNT=$(find "${TMPDIR:-/tmp}/" -maxdepth 1 -name 'verba_cli_*' 2>/dev/null | wc -l | tr -d ' ')
+VERBA_BIN="" bash "$REPO_ROOT/scripts/run_ci_checks.sh" "$VALID_DIR" "true" "true"
+AFTER_TEMP_COUNT=$(find "${TMPDIR:-/tmp}/" -maxdepth 1 -name 'verba_cli_*' 2>/dev/null | wc -l | tr -d ' ')
 if [ "$BEFORE_TEMP_COUNT" -ne "$AFTER_TEMP_COUNT" ]; then
     echo "[FAIL] run_ci_checks.sh leaked a temporary /tmp/verba_cli_* binary!"
     exit 1

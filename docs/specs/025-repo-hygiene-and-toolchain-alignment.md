@@ -47,7 +47,7 @@ npm run lint:md
 ## Project Structure
 
 ```text
-.gitignore                         → Scoped binary ignores (/runtime/core/bench) and !testdata/fixtures/*.smo exception
+.gitignore                         → Scoped binary ignores (bench_bin) and !testdata/fixtures/*.smo exception
 .github/workflows/ci.yml           → GitHub Actions workflow aligned to go-version: "1.27"
 go.mod                             → Go module definition (go 1.27.3)
 scripts/
@@ -108,11 +108,11 @@ TEMP_CLI=""
 trap 'rm -f "$TEMP_CLI"' EXIT
 if [ -n "$VERBA_BIN" ] && [ -x "$VERBA_BIN" ]; then
     CLI="$VERBA_BIN"
-elif command -v verba >/dev/null 2>&1; then
+elif [ -z "${VERBA_BIN+x}" ] && command -v verba >/dev/null 2>&1; then
     CLI="verba"
 else
     echo "==> Building Verba CLI..."
-    TEMP_CLI="$(mktemp /tmp/verba_cli_XXXXXX)"
+    TEMP_CLI="$(mktemp "${TMPDIR:-/tmp}/verba_cli_XXXXXX")"
     (cd "$REPO_ROOT" && go build -o "$TEMP_CLI" ./cmd/verba)
     CLI="$TEMP_CLI"
 fi
@@ -121,7 +121,7 @@ fi
 ## Testing Strategy
 
 - **Golden Fixture Verification**: `python3 scripts/verify_smo_alignment.py` validates the 32-byte `VERB` header, Little-Endian fields, and `offset % 8 == 0` alignment on both `minimal.smo` and `bidi.smo`, plus byte-level equality (`len == 288`, `minimal.smo[6] == 0x00`, `bidi.smo[6] == 0x04`).
-- **Git Ignore Regression Check**: `git check-ignore` confirms none of the 5 benchmark files or `testdata/fixtures/*.smo` are ignored, while `/runtime/core/bench` (compiled C binary) and arbitrary `locales/*.smo` remain ignored.
+- **Git Ignore Regression Check**: `git check-ignore` confirms none of the 5 benchmark files or `testdata/fixtures/*.smo` are ignored, while `runtime/core/bench_bin` (compiled C binary) and arbitrary `locales/*.smo` remain ignored.
 - **Rust & C Target Compilation**: `cargo test --manifest-path runtime/rust/Cargo.toml` verifies `examples/bench.rs` resolves and all 8 integration tests + unit tests pass; `make -C runtime/core test && make -C runtime/core bench && make -C runtime/core clean` verifies C compilation and cleanup.
 - **Directory-Independent CI Execution & Leak Check**: Run `tests/test_ci_action.sh` from `/tmp` and verify zero leftover `/tmp/verba_cli_*` files remain after completion.
 - **Markdown Gate**: `npm run format:md` and `npm run lint:md` must exit `0` with `0` errors.

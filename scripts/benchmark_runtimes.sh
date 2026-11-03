@@ -13,7 +13,7 @@ echo "======================================================================"
 echo ""
 
 echo "--- 1. Go Zero-Allocation Runtime ---"
-go test -bench=BenchmarkStatic -benchmem ./runtime/go/... | grep -E "Benchmark|cpu|pkg"
+go test -bench=BenchmarkStatic -benchmem ./runtime/go/... | grep -E "Benchmark|cpu|pkg" || true
 echo ""
 
 echo "--- 2. Native C Core Reader (C99, Apple Clang -O3) ---"
@@ -26,8 +26,11 @@ cargo run --release --manifest-path runtime/rust/Cargo.toml --example bench --qu
 echo ""
 
 echo "--- 4. JavaScript / TypeScript Runtime (Node.js V8) ---"
-# ponytail: build dist/index.js on demand if missing on a fresh clone
-[ -f runtime/js/dist/index.js ] || npm --prefix runtime/js run build --silent
+# ponytail: install & build dist/index.js on demand if missing on a fresh clone
+if [ ! -f runtime/js/dist/index.js ]; then
+    [ -d runtime/js/node_modules ] || npm --prefix runtime/js ci --silent
+    npm --prefix runtime/js run build --silent
+fi
 node runtime/js/test/bench.mjs
 echo ""
 

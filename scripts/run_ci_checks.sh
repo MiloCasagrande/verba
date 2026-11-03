@@ -18,11 +18,11 @@ TEMP_CLI=""
 trap 'rm -f "$TEMP_CLI"' EXIT
 if [ -n "$VERBA_BIN" ] && [ -x "$VERBA_BIN" ]; then
     CLI="$VERBA_BIN"
-elif command -v verba >/dev/null 2>&1; then
+elif [ -z "${VERBA_BIN+x}" ] && command -v verba >/dev/null 2>&1; then
     CLI="verba"
 else
     echo "==> Building Verba CLI..."
-    TEMP_CLI="$(mktemp /tmp/verba_cli_XXXXXX)"
+    TEMP_CLI="$(mktemp "${TMPDIR:-/tmp}/verba_cli_XXXXXX")"
     (cd "$REPO_ROOT" && go build -o "$TEMP_CLI" ./cmd/verba)
     CLI="$TEMP_CLI"
 fi
