@@ -108,11 +108,11 @@ In `tests/verify_isomorphism.py`:
      - A static entry (`msgid "nav_home"`, `msgstr "Home Page"`)
      - A contextual entry (`msgctxt "menu"`, `msgid "open"`, `msgstr "Open File"`)
      - A parameterized entry (`msgid "greeting"`, `msgstr "Hello, { $user }!"`)
-     - A Mode A plural entry (`msgid "{ $count } file"`, `msgid_plural "{ $count } files"`, `msgstr[0] "One file"`, `msgstr[1] "{ $count } files"`)
+     - A Mode A plural entry (`msgid "files_count"`, `msgid_plural "files_count_plural"`, `msgstr[0] "One file"`, `msgstr[1] "{ $count } files"`, using a brace-free `msgid` until Plan 035 upgrades `runtime/core/tests/runner.c`'s JSON brace parser)
      - A Mode B MF2 entry (`#, mf2-format`, `msgid "tasks_status"`, `msgstr ".match $count\n0 {{No tasks}}\none {{1 task}}\n* {{{$count} tasks}}"`)
    - Run `./bin/verba compile` in the temporary directory to produce `locales/en.smo`.
    - Run `python3 scripts/verify_smo_alignment.py locales/en.smo`.
-   - Execute all 5 runtime runners (`Go`, `JavaScript`, `Python`, `Rust`, `C`) against `locales/en.smo` with test cases covering `nav_home`, `open` (`context: "menu"`), `greeting` (`user: "Ada"`), `{ $count } file` (`count: "1"` and `count: "4"`), and `tasks_status` (`count: "1"` and `count: "7"`).
+   - Execute all 5 runtime runners (`Go`, `JavaScript`, `Python`, `Rust`, `C`) against `locales/en.smo` with test cases covering `nav_home`, `open` (`context: "menu"`), `greeting` (`user: "Ada"`), `files_count` (`count: "1"` and `count: "4"`), and `tasks_status` (`count: "1"` and `count: "7"`).
    - Assert 100% bit-for-bit equality across all 5 runtimes.
 
 **Verify**: `python3 tests/verify_isomorphism.py` $\rightarrow$ exits 0 with `100% BIT-FOR-BIT ISOMORPHISM CONFIRMED`.
@@ -142,12 +142,12 @@ Update `.github/workflows/ci.yml` to include:
 
 ## Done criteria
 
-- [ ] `internal/cldr/rules_test.go` and `internal/compiler/hasher_test.go` exist and pass `go test -v ./...`
-- [ ] `runtime/js/test/react.test.js` renders `<T />` and `useVerba()` and passes `npm test --prefix runtime/js`
-- [ ] `python3 tests/verify_isomorphism.py` compiles a `.po` catalog with `verba compile` and verifies bit-identical output across Go, JS, Python, Rust, and C
-- [ ] `.github/workflows/ci.yml` executes tests for Go, JS, Python, Rust, C, SSR hydration, and `verify_isomorphism.py`
-- [ ] `npm run format:md && npm run lint:md` exits 0
-- [ ] `docs/plans/README.md` status row updated
+- [x] `internal/cldr/rules_test.go` and `internal/compiler/hasher_test.go` exist and pass `go test -v ./...`
+- [x] `runtime/js/test/react.test.js` renders `<T />` and `useVerba()` and passes `npm test --prefix runtime/js`
+- [x] `python3 tests/verify_isomorphism.py` compiles a `.po` catalog with `verba compile` and verifies bit-identical output across Go, JS, Python, Rust, and C
+- [x] `.github/workflows/ci.yml` executes tests for Go, JS, Python, Rust, C, SSR hydration, and `verify_isomorphism.py`
+- [x] `npm run format:md && npm run lint:md` exits 0
+- [x] `docs/plans/README.md` status row updated
 
 ## STOP conditions
 

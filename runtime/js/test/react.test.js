@@ -21,12 +21,70 @@ const arrayBuffer = fileBuf.buffer.slice(
 );
 const catalog = Catalog.fromBytes(arrayBuffer);
 
+// ponytail: lightweight recursive React element evaluator avoids pulling in react-dom or testing-library
+// Source: https://react.dev/reference/react/createContext
+// Source: https://react.dev/reference/react/useContext
+// Source: https://react.dev/reference/react/createElement
+// Source: https://nodejs.org/api/test.html
+function renderToString(el) {
+  if (el == null || typeof el === "boolean") return "";
+  if (typeof el === "string" || typeof el === "number") return String(el);
+  if (Array.isArray(el)) return el.map(renderToString).join("");
+
+  const internals =
+    React.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE ??
+    React.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
+  const isReact19 = internals != null && "H" in internals;
+  const prevDispatcher = isReact19
+    ? internals.H
+    : internals?.ReactCurrentDispatcher?.current;
+
+  const mockDispatcher = {
+    useMemo: (fn) => fn(),
+    useContext: (ctx) => {
+      const targetCtx = ctx?._context ?? ctx;
+      return targetCtx?._currentValue;
+    },
+  };
+  if (isReact19) {
+    internals.H = mockDispatcher;
+  } else if (internals?.ReactCurrentDispatcher) {
+    internals.ReactCurrentDispatcher.current = mockDispatcher;
+  }
+
+  try {
+    if (typeof el.type === "function") {
+      return renderToString(el.type(el.props));
+    }
+    const contextObj =
+      el.type && typeof el.type === "object"
+        ? (el.type._context ?? el.type)
+        : null;
+    if (contextObj && "_currentValue" in contextObj) {
+      const prev = contextObj._currentValue;
+      contextObj._currentValue = el.props.value;
+      try {
+        return renderToString(el.props.children);
+      } finally {
+        contextObj._currentValue = prev;
+      }
+    }
+    return renderToString(el.props?.children);
+  } finally {
+    if (isReact19) {
+      internals.H = prevDispatcher;
+    } else if (internals?.ReactCurrentDispatcher) {
+      internals.ReactCurrentDispatcher.current = prevDispatcher;
+    }
+  }
+}
+
 test("React VerbaProvider and useVerba hook (Pure JavaScript)", () => {
   let hookOutput = null;
 
   function TestConsumer() {
     hookOutput = useVerba();
-    return null;
+    return hookOutput.t("hello_world");
   }
 
   const element = React.createElement(
@@ -35,54 +93,52 @@ test("React VerbaProvider and useVerba hook (Pure JavaScript)", () => {
     React.createElement(TestConsumer, null)
   );
 
-  assert.ok(element, "element created");
+  const rendered = renderToString(element);
+  assert.strictEqual(rendered, "Hello, World!");
+  assert.ok(hookOutput, "useVerba() hook executed inside VerbaProvider");
+  assert.strictEqual(hookOutput.locale, "en_US");
 });
 
 test("React <T /> declarative component rendering (Pure JavaScript)", () => {
-  // Test static string
   const staticEl = React.createElement(
     VerbaProvider,
     { catalog },
     React.createElement(T, { id: "hello_world" })
   );
-  assert.ok(staticEl);
+  assert.strictEqual(renderToString(staticEl), "Hello, World!");
 
-  // Test with arguments
   const paramEl = React.createElement(
     VerbaProvider,
     { catalog },
     React.createElement(T, { id: "welcome_user", name: "Alice" })
   );
-  assert.ok(paramEl);
+  assert.strictEqual(renderToString(paramEl), "Welcome back, Alice!");
 
-  // Test dynamic plural with context
+  const singularEl = React.createElement(
+    VerbaProvider,
+    { catalog },
+    React.createElement(T, { id: "items_count", context: "cart", count: 1 })
+  );
+  assert.strictEqual(
+    renderToString(singularEl),
+    "You have 1 item in your cart."
+  );
+
   const pluralEl = React.createElement(
     VerbaProvider,
     { catalog },
     React.createElement(T, { id: "items_count", context: "cart", count: 5 })
   );
-  assert.ok(pluralEl);
-
-  // Test direct t() function through consumer
-  let resolvedText = "";
-  function Consumer() {
-    const { t } = useVerba();
-    resolvedText = t("items_count", { count: 1 }, { context: "cart" });
-    return null;
-  }
-
-  // Execute consumer directly
-  const { t } = {
-    t: (id, args, opts) => catalog.t(id, args, opts)
-  };
   assert.strictEqual(
-    t("items_count", { count: 1 }, { context: "cart" }),
-    "You have 1 item in your cart."
-  );
-  assert.strictEqual(
-    t("items_count", { count: 5 }, { context: "cart" }),
+    renderToString(pluralEl),
     "You have 5 items in your cart."
   );
+
+  const fallbackEl = React.createElement(T, {
+    id: "missing_key",
+    fallback: "Default text",
+  });
+  assert.strictEqual(renderToString(fallbackEl), "Default text");
 });
 
 test("DOM Custom Element <verba-text> in Pure JavaScript", () => {

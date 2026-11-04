@@ -24,7 +24,7 @@ jobs:
         run: npm ci
 
       - name: Check Formatting (Prettier)
-        run: npx prettier --check "docs/**/*.md" "README.md"
+        run: npx prettier --check "**/*.md"
 
       - name: Lint Markdown (markdownlint-cli2)
         run: npm run lint:md
@@ -36,6 +36,7 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      # Source: https://github.com/actions/setup-go
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
@@ -50,6 +51,59 @@ jobs:
 
       - name: Run Tests
         run: go test -v -race ./...
+
+  test-runtimes:
+    name: Test Polyglot Runtimes & Isomorphism
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # Source: https://github.com/actions/setup-go
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+
+      # Source: https://github.com/actions/setup-node
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: runtime/js/package-lock.json
+
+      # Source: https://github.com/actions/setup-python
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Source: https://github.com/dtolnay/rust-toolchain
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build & Test JS Runtime
+        run: |
+          npm ci --prefix runtime/js
+          npm run build --prefix runtime/js
+          npm test --prefix runtime/js
+
+      - name: Test Python Runtime
+        run: python3 -m unittest discover -s runtime/python/tests -v
+
+      - name: Test C99 Core Runtime
+        run: make -C runtime/core test && make -C runtime/core clean
+
+      - name: Test Rust Runtime
+        run: cargo test --manifest-path runtime/rust/Cargo.toml
+
+      - name: Verify Full-Stack SSR Hydration Example
+        run: node examples/fullstack-ssr/test.mjs
+
+      - name: Verify Cross-Runtime Isomorphism (5 Runtimes + Compiler)
+        run: python3 tests/verify_isomorphism.py
 
   verba-action-check:
     name: Verify Verba Action & Test Suite

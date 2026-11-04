@@ -15,14 +15,18 @@ Asserts 100% bit-for-bit UTF-8 identity across all language implementations.
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
+import tempfile
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def run_command(cmd, cwd=REPO_ROOT):
+    if isinstance(cmd, list):
+        cmd = " ".join(shlex.quote(str(arg)) for arg in cmd)
     res = subprocess.run(cmd, shell=True, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if res.returncode != 0:
         print(f"Command failed: {cmd}\nStderr: {res.stderr}\nStdout: {res.stdout}", file=sys.stderr)
@@ -32,6 +36,8 @@ def run_command(cmd, cwd=REPO_ROOT):
 
 def build_prerequisites():
     print("[1/4] Building runtime runners and prerequisites...")
+    # Build Verba CLI compiler
+    run_command("go build -o bin/verba ./cmd/verba")
     # Build C runner
     run_command("make -C runtime/core runner")
     # Build Rust runner example
@@ -73,54 +79,137 @@ def main():
     print(" Verba Cross-Runtime Isomorphism Verification Suite")
     print("=" * 60)
 
-    build_prerequisites()
-
-    vectors_path = REPO_ROOT / "tests" / "isomorphism" / "vectors.json"
-    if not vectors_path.exists():
-        print(f"Missing vectors file: {vectors_path}", file=sys.stderr)
-        sys.exit(1)
-
-    with open(vectors_path, "r", encoding="utf-8") as f:
-        vectors_data = json.load(f)
-
-    runtimes = ["Go", "JavaScript", "Python", "Rust", "C"]
+    verba_bin = REPO_ROOT / "bin" / "verba"
     total_assertions = 0
+    runtimes = ["Go", "JavaScript", "Python", "Rust", "C"]
 
-    print(f"\n[2/4] Executing test vectors across {len(runtimes)} runtimes: {', '.join(runtimes)}")
+    try:
+        build_prerequisites()
 
-    for suite in vectors_data["suites"]:
-        suite_name = suite["name"]
-        smo_file = REPO_ROOT / suite["smo"]
-        cases = suite["cases"]
-        cases_json_str = json.dumps(cases)
+        vectors_path = REPO_ROOT / "tests" / "isomorphism" / "vectors.json"
+        if not vectors_path.exists():
+            print(f"Missing vectors file: {vectors_path}", file=sys.stderr)
+            sys.exit(1)
 
-        print(f"\n  Suite: '{suite_name}' ({len(cases)} cases) -> {smo_file.name}")
+        with open(vectors_path, "r", encoding="utf-8") as f:
+            vectors_data = json.load(f)
 
-        runtime_outputs = {}
-        for rt in runtimes:
-            runtime_outputs[rt] = run_runtime(rt, smo_file, cases_json_str)
+        print(f"\n[2/4] Executing test vectors across {len(runtimes)} runtimes: {', '.join(runtimes)}")
 
-        # Verify bit-for-bit parity
-        for i, case in enumerate(cases):
-            expected = case["expected"]
-            case_id = case["id"]
-            case_args = case.get("args", {})
-            desc = f"{case_id} (args: {case_args})"
+        for suite in vectors_data["suites"]:
+            suite_name = suite["name"]
+            smo_file = REPO_ROOT / suite["smo"]
+            cases = suite["cases"]
+            cases_json_str = json.dumps(cases)
 
+            print(f"\n  Suite: '{suite_name}' ({len(cases)} cases) -> {smo_file.name}")
+
+            runtime_outputs = {}
             for rt in runtimes:
-                got = runtime_outputs[rt][i]
-                if got != expected:
-                    print(f"\n[FAIL] Isomorphism mismatch in suite '{suite_name}', case '{desc}'!", file=sys.stderr)
-                    print(f"  Runtime:  {rt}", file=sys.stderr)
-                    print(f"  Expected: {expected!r} (bytes: {expected.encode('utf-8')})", file=sys.stderr)
-                    print(f"  Got:      {got!r} (bytes: {got.encode('utf-8')})", file=sys.stderr)
-                    sys.exit(1)
-                total_assertions += 1
+                runtime_outputs[rt] = run_runtime(rt, smo_file, cases_json_str)
 
-            print(f"    [OK] {desc:<45} -> {expected!r}")
+            # Verify bit-for-bit parity
+            for i, case in enumerate(cases):
+                expected = case["expected"]
+                case_id = case["id"]
+                case_args = case.get("args", {})
+                desc = f"{case_id} (args: {case_args})"
 
-    print("\n[3/4] Cleaning build artifacts...")
-    run_command("make -C runtime/core clean")
+                for rt in runtimes:
+                    got = runtime_outputs[rt][i]
+                    if got != expected:
+                        print(f"\n[FAIL] Isomorphism mismatch in suite '{suite_name}', case '{desc}'!", file=sys.stderr)
+                        print(f"  Runtime:  {rt}", file=sys.stderr)
+                        print(f"  Expected: {expected!r} (bytes: {expected.encode('utf-8')})", file=sys.stderr)
+                        print(f"  Got:      {got!r} (bytes: {got.encode('utf-8')})", file=sys.stderr)
+                        sys.exit(1)
+                    total_assertions += 1
+
+                print(f"    [OK] {desc:<45} -> {expected!r}")
+
+        print("\n[2b/4] Verifying Compiler-Generated sMO Isomorphism (PO -> verba compile -> 5 Runtimes)")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            locales_dir = tmp_path / "locales"
+            locales_dir.mkdir(parents=True, exist_ok=True)
+
+            (tmp_path / "verba.config.json").write_text(
+                json.dumps({
+                    "sourceLocale": "en",
+                    "targetLocales": ["en"],
+                    "localesDir": "locales",
+                }),
+                encoding="utf-8",
+            )
+
+            po_content = '''msgid ""
+msgstr ""
+"Language: en\\n"
+"Content-Type: text/plain; charset=UTF-8\\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\\n"
+
+msgid "nav_home"
+msgstr "Home Page"
+
+msgctxt "menu"
+msgid "open"
+msgstr "Open File"
+
+msgid "greeting"
+msgstr "Hello, { $user }!"
+
+msgid "files_count"
+msgid_plural "files_count_plural"
+msgstr[0] "One file"
+msgstr[1] "{ $count } files"
+
+#, mf2-format
+msgid "tasks_status"
+msgstr ""
+".match $count\\n"
+"0 {{No tasks}}\\n"
+"one {{1 task}}\\n"
+"* {{{ $count } tasks}}"
+'''
+            (locales_dir / "en.po").write_text(po_content, encoding="utf-8")
+
+            run_command([str(verba_bin), "compile"], cwd=tmp_path)
+
+            compiled_smo = locales_dir / "en.smo"
+            run_command([sys.executable, str(REPO_ROOT / "scripts" / "verify_smo_alignment.py"), str(compiled_smo)])
+
+            # ponytail: use brace-free msgid ("files_count") because runtime/core/tests/runner.c
+            # uses strchr(cur, '}') until Plan 035 (BUG-08) upgrades its JSON brace parser.
+            compiled_cases = [
+                {"id": "nav_home", "context": "", "args": {}, "expected": "Home Page"},
+                {"id": "open", "context": "menu", "args": {}, "expected": "Open File"},
+                {"id": "greeting", "context": "", "args": {"user": "Ada"}, "expected": "Hello, Ada!"},
+                {"id": "files_count", "context": "", "args": {"count": "1"}, "expected": "One file"},
+                {"id": "files_count", "context": "", "args": {"count": "4"}, "expected": "4 files"},
+                {"id": "tasks_status", "context": "", "args": {"count": "1"}, "expected": "1 task"},
+                {"id": "tasks_status", "context": "", "args": {"count": "7"}, "expected": "7 tasks"},
+            ]
+            compiled_cases_json = json.dumps(compiled_cases)
+
+            compiled_outputs = {}
+            for rt in runtimes:
+                compiled_outputs[rt] = run_runtime(rt, compiled_smo, compiled_cases_json)
+
+            for i, case in enumerate(compiled_cases):
+                expected = case["expected"]
+                desc = f"{case['id']} (args: {case.get('args', {})})"
+                for rt in runtimes:
+                    got = compiled_outputs[rt][i]
+                    if got != expected:
+                        print(f"\n[FAIL] Compiler-generated sMO mismatch in {rt} for '{desc}': expected {expected!r}, got {got!r}", file=sys.stderr)
+                        sys.exit(1)
+                    total_assertions += 1
+                print(f"    [OK] [compiled] {desc:<38} -> {expected!r}")
+    finally:
+        print("\n[3/4] Cleaning build artifacts...")
+        run_command("make -C runtime/core clean")
+        if verba_bin.exists():
+            verba_bin.unlink()
 
     print("\n[4/4] Summary")
     print(f"  Total test assertions: {total_assertions}")
