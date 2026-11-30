@@ -287,11 +287,31 @@ verba_catalog_t* verba_load_bytes_borrowed(const uint8_t* data, size_t len) {
             return NULL;
         }
 
-        /* Verify 8-byte alignment of entry offsets in the index table */
+        /* Verify 8-byte alignment and bounds of entry offsets in the index table */
         for (uint32_t m = 0; m < msg_count; m++) {
             const uint8_t* msg_p = data + idx_offset + (uint64_t)m * 16;
             uint32_t entry_offset = read_u32_le(msg_p + 8);
-            if ((entry_offset % 8 != 0) || ((uint64_t)entry_offset > len)) {
+            if ((entry_offset % 8 != 0) || ((uint64_t)entry_offset > (uint64_t)len)) {
+                free(locales);
+                return NULL;
+            }
+            uint8_t entry_type = msg_p[12];
+            uint64_t min_size = 0;
+            switch (entry_type) {
+                case VERBA_ENTRY_STATIC:
+                    min_size = 7;
+                    break;
+                case VERBA_ENTRY_PARAMETERIZED:
+                    min_size = 2;
+                    break;
+                case VERBA_ENTRY_DYNAMIC:
+                    min_size = 12;
+                    break;
+                default:
+                    free(locales);
+                    return NULL;
+            }
+            if ((uint64_t)entry_offset + min_size > (uint64_t)len) {
                 free(locales);
                 return NULL;
             }
@@ -433,7 +453,7 @@ const char* verba_lookup(const verba_catalog_t* cat, const char* context, const 
         return NULL;
     }
 
-    if (entry_offset + 7 > cat->size) {
+    if ((uint64_t)entry_offset + 7 > (uint64_t)cat->size) {
         return NULL;
     }
 
@@ -621,17 +641,17 @@ static size_t interpolate_variant(const verba_catalog_t* cat,
                                   bool is_rtl,
                                   char* out_buf,
                                   size_t out_buf_size) {
-    if (!cat || var_offset + 2 > cat->size || !out_buf || out_buf_size == 0) {
+    if (!cat || (uint64_t)var_offset + 2 > (uint64_t)cat->size || !out_buf || out_buf_size == 0) {
         return 0;
     }
 
     uint16_t segment_count = read_u16_le(cat->data + var_offset);
-    uint32_t pos = var_offset + 2;
+    uint64_t pos = (uint64_t)var_offset + 2;
     size_t written = 0;
     out_buf[0] = '\0';
 
     for (uint16_t i = 0; i < segment_count; i++) {
-        if (pos + 5 > cat->size) break;
+        if (pos + 5 > (uint64_t)cat->size) break;
         uint8_t seg_type = cat->data[pos];
         uint16_t str_offset = read_u16_le(cat->data + pos + 1);
         uint16_t str_len = read_u16_le(cat->data + pos + 3);
@@ -734,16 +754,18 @@ size_t verba_resolve_args(const verba_catalog_t* cat,
 
     switch (entry_type) {
         case VERBA_ENTRY_STATIC: {
-            uint16_t str_offset = read_u16_le(cat->data + entry_offset + 3);
-            uint16_t str_len = read_u16_le(cat->data + entry_offset + 5);
-            if ((size_t)str_offset + str_len <= cat->size) {
-                size_t to_copy = str_len;
-                if (to_copy >= out_buf_size) {
-                    to_copy = out_buf_size - 1;
+            if ((uint64_t)entry_offset + 7 <= (uint64_t)cat->size) {
+                uint16_t str_offset = read_u16_le(cat->data + entry_offset + 3);
+                uint16_t str_len = read_u16_le(cat->data + entry_offset + 5);
+                if ((size_t)str_offset + str_len <= cat->size) {
+                    size_t to_copy = str_len;
+                    if (to_copy >= out_buf_size) {
+                        to_copy = out_buf_size - 1;
+                    }
+                    memcpy(out_buf, cat->data + str_offset, to_copy);
+                    out_buf[to_copy] = '\0';
+                    return to_copy;
                 }
-                memcpy(out_buf, cat->data + str_offset, to_copy);
-                out_buf[to_copy] = '\0';
-                return to_copy;
             }
             break;
         }
@@ -774,8 +796,8 @@ size_t verba_resolve_args(const verba_catalog_t* cat,
             const uint8_t* cldr_data = cat->data + cat->cldr_table_offset;
             uint8_t cat_idx = evaluate_cldr_category(loc->id, cldr_data, cat->cldr_table_size, &ops);
 
-            uint32_t jump_slot = entry_offset + (uint32_t)cat_idx * 2;
-            if (jump_slot + 2 <= cat->size) {
+            uint64_t jump_slot = (uint64_t)entry_offset + (uint64_t)cat_idx * 2;
+            if (jump_slot + 2 <= (uint64_t)cat->size) {
                 uint16_t var_offset = read_u16_le(cat->data + jump_slot);
                 return interpolate_variant(cat, (uint32_t)var_offset, args, num_args, is_rtl, out_buf, out_buf_size);
             }

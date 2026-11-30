@@ -155,13 +155,13 @@ While `LoadBytes` / `verba_load_bytes_borrowed` / `Catalog::from_bytes` validate
 
 ## Done criteria
 
-- [ ] `go test -v -race ./runtime/go/...` exits 0
-- [ ] `go test -bench=BenchmarkStaticLookup -benchmem ./runtime/go/...` reports `0 allocs/op`
-- [ ] `make -C runtime/core test && make -C runtime/core clean` exits 0
-- [ ] `cargo test --manifest-path runtime/rust/Cargo.toml` exits 0
-- [ ] `python3 tests/verify_isomorphism.py` exits 0
-- [ ] `npm run format:md && npm run lint:md` exits 0
-- [ ] `docs/plans/README.md` status row updated
+- [x] `go test -v -race ./runtime/go/...` exits 0
+- [x] `go test -bench=BenchmarkStaticLookup -benchmem ./runtime/go/...` reports `0 allocs/op`
+- [x] `make -C runtime/core test && make -C runtime/core clean` exits 0
+- [x] `cargo test --manifest-path runtime/rust/Cargo.toml` exits 0
+- [x] `python3 tests/verify_isomorphism.py` exits 0
+- [x] `npm run format:md && npm run lint:md` exits 0
+- [x] `docs/plans/README.md` status row updated
 
 ## STOP conditions
 

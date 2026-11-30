@@ -141,8 +141,12 @@ impl<'a> Catalog<'a> {
         };
 
         // 2. Locale Directory Validation
-        let loc_entry_size = 24usize;
-        if locale_dir_offset as usize + (locale_count as usize) * loc_entry_size > file_size {
+        let loc_entry_size = 24u64;
+        let loc_dir_size = (locale_count as u64) * loc_entry_size;
+        if locale_dir_offset
+            .checked_add(loc_dir_size)
+            .map_or(true, |end| end > file_size as u64)
+        {
             return Err(VerbaError::CorruptedBinary(
                 "locale directory out of bounds",
             ));
@@ -151,7 +155,7 @@ impl<'a> Catalog<'a> {
         let mut locales = Vec::with_capacity(locale_count as usize);
 
         for i in 0..locale_count as usize {
-            let pos = locale_dir_offset as usize + i * loc_entry_size;
+            let pos = locale_dir_offset as usize + i * (loc_entry_size as usize);
             let raw_id = &data[pos..pos + 8];
             let id = String::from_utf8_lossy(raw_id)
                 .trim_end_matches('\0')
@@ -169,12 +173,15 @@ impl<'a> Catalog<'a> {
                 ));
             }
 
-            let index_table_size = (message_count as usize) * 16;
-            if index_table_offset as usize + index_table_size > file_size {
+            let index_table_size = (message_count as u64) * 16;
+            if index_table_offset
+                .checked_add(index_table_size)
+                .map_or(true, |end| end > file_size as u64)
+            {
                 return Err(VerbaError::CorruptedBinary("index table out of bounds"));
             }
 
-            // Verify alignment of all entries in index table
+            // Verify alignment and bounds of all entries in index table
             for m in 0..message_count as usize {
                 let msg_pos = index_table_offset as usize + m * 16;
                 let entry_offset =
@@ -184,6 +191,21 @@ impl<'a> Catalog<'a> {
                         "entry descriptor",
                         entry_offset as u64,
                     ));
+                }
+                let entry_type = data[msg_pos + 12];
+                let min_size = match entry_type {
+                    ENTRY_TYPE_STATIC => 7usize,
+                    ENTRY_TYPE_PARAMETERIZED => 2usize,
+                    ENTRY_TYPE_DYNAMIC => 12usize,
+                    _ => {
+                        return Err(VerbaError::CorruptedBinary("unknown entry type"));
+                    }
+                };
+                if (entry_offset as usize)
+                    .checked_add(min_size)
+                    .map_or(true, |end| end > file_size)
+                {
+                    return Err(VerbaError::CorruptedBinary("entry offset out of bounds"));
                 }
             }
 
@@ -214,6 +236,13 @@ impl<'a> Catalog<'a> {
         let (entry_offset, entry_type) = self.binary_search_entry(loc, target_hash)?;
 
         if entry_type != ENTRY_TYPE_STATIC {
+            return None;
+        }
+
+        if entry_offset
+            .checked_add(7)
+            .map_or(true, |end| end > self.data.len())
+        {
             return None;
         }
 
@@ -258,6 +287,12 @@ impl<'a> Catalog<'a> {
 
         match entry_type {
             ENTRY_TYPE_STATIC => {
+                if entry_offset
+                    .checked_add(7)
+                    .map_or(true, |end| end > self.data.len())
+                {
+                    return Cow::Borrowed(msgid);
+                }
                 let str_offset = u16::from_le_bytes(
                     self.data[entry_offset + 3..entry_offset + 5]
                         .try_into()
@@ -301,8 +336,10 @@ impl<'a> Catalog<'a> {
                 let cat = evaluate_category(&loc.id, cldr_data, &ops);
 
                 let cat_idx = cat as usize;
-                let jump_slot = entry_offset + cat_idx * 2;
-                if jump_slot + 2 <= self.data.len() {
+                let jump_slot = entry_offset
+                    .checked_add(cat_idx * 2)
+                    .filter(|&slot| slot.checked_add(2).map_or(false, |end| end <= self.data.len()));
+                if let Some(jump_slot) = jump_slot {
                     let var_offset =
                         u16::from_le_bytes(self.data[jump_slot..jump_slot + 2].try_into().unwrap())
                             as usize;
@@ -352,7 +389,10 @@ impl<'a> Catalog<'a> {
     }
 
     fn interpolate_variant(&self, var_offset: usize, args: &Args, is_rtl: bool) -> String {
-        if var_offset + 2 > self.data.len() {
+        if var_offset
+            .checked_add(2)
+            .map_or(true, |end| end > self.data.len())
+        {
             return String::new();
         }
 
@@ -362,7 +402,7 @@ impl<'a> Catalog<'a> {
         let mut out = String::new();
 
         for _ in 0..segment_count {
-            if pos + 5 > self.data.len() {
+            if pos.checked_add(5).map_or(true, |end| end > self.data.len()) {
                 break;
             }
             let seg_type = self.data[pos];

@@ -194,3 +194,76 @@ func TestBiDiParameterIsolation(t *testing.T) {
 		t.Errorf("BiDi isolation: got %q, expected %q", got, expected)
 	}
 }
+
+func TestCorruptedEntryAndStringOffsets(t *testing.T) {
+	smoPath := filepath.Join("..", "..", "testdata", "fixtures", "minimal.smo")
+	validData, err := os.ReadFile(smoPath)
+	if err != nil {
+		t.Fatalf("failed to read minimal.smo: %v", err)
+	}
+
+	locDirOff := binary.LittleEndian.Uint64(validData[24:32])
+	msgCount := binary.LittleEndian.Uint32(validData[locDirOff+10 : locDirOff+14])
+	idxOff := binary.LittleEndian.Uint64(validData[locDirOff+16 : locDirOff+24])
+
+	var staticEntryOff uint32
+	var firstIdxPos uint64 = idxOff
+	for m := uint32(0); m < msgCount; m++ {
+		pos := idxOff + uint64(m)*16
+		if validData[pos+12] == verba.EntryTypeStatic {
+			staticEntryOff = binary.LittleEndian.Uint32(validData[pos+8 : pos+12])
+			break
+		}
+	}
+	if staticEntryOff == 0 {
+		t.Fatal("no static entry found in minimal.smo")
+	}
+
+	// 1. Out-of-bounds static str_offset (0xFFF0) must not panic in Lookup or T
+	badStrData := append([]byte(nil), validData...)
+	binary.LittleEndian.PutUint16(badStrData[staticEntryOff+3:staticEntryOff+5], 0xFFF0)
+	cat, err := verba.LoadBytes(badStrData)
+	if err != nil {
+		t.Fatalf("LoadBytes failed unexpectedly on bad str_offset: %v", err)
+	}
+	if _, ok := cat.Lookup("", "hello_world"); ok {
+		t.Errorf("Lookup should return ok=false for out-of-bounds str_offset")
+	}
+	if got := cat.T("hello_world"); got != "" {
+		t.Errorf("T should return empty string without panicking for out-of-bounds str_offset, got %q", got)
+	}
+
+	// 2. Entry offset at EOF (8-byte aligned, truncated) must be rejected by LoadBytes
+	eofEntryData := append([]byte(nil), validData...)
+	binary.LittleEndian.PutUint32(eofEntryData[firstIdxPos+8:firstIdxPos+12], uint32(len(eofEntryData)))
+	if _, err := verba.LoadBytes(eofEntryData); err == nil {
+		t.Errorf("LoadBytes should reject entryOffset at EOF")
+	}
+
+	// 3. Unknown entry type must be rejected by LoadBytes
+	badTypeData := append([]byte(nil), validData...)
+	badTypeData[firstIdxPos+12] = 99
+	if _, err := verba.LoadBytes(badTypeData); err == nil {
+		t.Errorf("LoadBytes should reject unknown entryType")
+	}
+
+	// 4. Partial string-pool overrun (str_offset < len, str_offset + str_len > len)
+	partialStrData := append([]byte(nil), validData...)
+	binary.LittleEndian.PutUint16(partialStrData[staticEntryOff+3:staticEntryOff+5], uint16(len(partialStrData)-2))
+	binary.LittleEndian.PutUint16(partialStrData[staticEntryOff+5:staticEntryOff+7], 10)
+	catPartial, err := verba.LoadBytes(partialStrData)
+	if err != nil {
+		t.Fatalf("LoadBytes failed on partial string overrun: %v", err)
+	}
+	if _, ok := catPartial.Lookup("", "hello_world"); ok {
+		t.Errorf("Lookup should return ok=false on partial string overrun")
+	}
+
+	// 5. Truncated EntryTypeDynamic (entry_offset = len - 8, 8-byte aligned but < 12 bytes)
+	truncDynData := append([]byte(nil), validData...)
+	binary.LittleEndian.PutUint32(truncDynData[firstIdxPos+8:firstIdxPos+12], uint32(len(truncDynData)-8))
+	truncDynData[firstIdxPos+12] = verba.EntryTypeDynamic
+	if _, err := verba.LoadBytes(truncDynData); err == nil {
+		t.Errorf("LoadBytes should reject truncated EntryTypeDynamic")
+	}
+}

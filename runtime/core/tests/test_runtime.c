@@ -116,6 +116,81 @@ static int test_malformed_smo(void) {
     return 0;
 }
 
+static int test_corrupted_offsets(const char* smo_path) {
+    FILE* f = fopen(smo_path, "rb");
+    TEST_ASSERT(f != NULL, "open minimal.smo for corruption test");
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    TEST_ASSERT(sz > 32, "minimal.smo size > 32");
+
+    uint8_t* buf = (uint8_t*)malloc((size_t)sz);
+    TEST_ASSERT(buf != NULL, "malloc buffer");
+    size_t nread = fread(buf, 1, (size_t)sz, f);
+    fclose(f);
+    TEST_ASSERT(nread == (size_t)sz, "read minimal.smo bytes");
+
+    uint64_t loc_dir_off = (uint64_t)buf[24] | ((uint64_t)buf[25] << 8) |
+                           ((uint64_t)buf[26] << 16) | ((uint64_t)buf[27] << 24);
+    uint32_t msg_count = (uint32_t)buf[loc_dir_off + 10] | ((uint32_t)buf[loc_dir_off + 11] << 8) |
+                         ((uint32_t)buf[loc_dir_off + 12] << 16) | ((uint32_t)buf[loc_dir_off + 13] << 24);
+    uint64_t idx_off = (uint64_t)buf[loc_dir_off + 16] | ((uint64_t)buf[loc_dir_off + 17] << 8) |
+                       ((uint64_t)buf[loc_dir_off + 18] << 16) | ((uint64_t)buf[loc_dir_off + 19] << 24);
+
+    uint32_t static_entry_off = 0;
+    for (uint32_t m = 0; m < msg_count; m++) {
+        size_t pos = (size_t)(idx_off + (uint64_t)m * 16);
+        if (buf[pos + 12] == 0) {
+            static_entry_off = (uint32_t)buf[pos + 8] | ((uint32_t)buf[pos + 9] << 8) |
+                               ((uint32_t)buf[pos + 10] << 16) | ((uint32_t)buf[pos + 11] << 24);
+            break;
+        }
+    }
+    TEST_ASSERT(static_entry_off > 0, "found static entry in minimal.smo");
+
+    /* 1. Mutate static str_offset to 0xFFF0 (out of bounds) */
+    uint8_t* bad_str = (uint8_t*)malloc((size_t)sz);
+    TEST_ASSERT(bad_str != NULL, "malloc bad_str");
+    memcpy(bad_str, buf, (size_t)sz);
+    bad_str[static_entry_off + 3] = 0xF0;
+    bad_str[static_entry_off + 4] = 0xFF;
+
+    verba_catalog_t* cat = verba_load_bytes(bad_str, (size_t)sz);
+    TEST_ASSERT(cat != NULL, "load catalog with out-of-bounds str_offset");
+
+    size_t out_len = 0;
+    const char* lk = verba_lookup(cat, NULL, "hello_world", &out_len);
+    TEST_ASSERT(lk == NULL, "verba_lookup returns NULL on out-of-bounds str_offset");
+
+    const char* rs = verba_resolve(cat, "hello_world", NULL, NULL);
+    TEST_ASSERT(rs != NULL && strcmp(rs, "hello_world") == 0, "verba_resolve falls back to msgid on out-of-bounds str_offset");
+    verba_free(cat);
+    free(bad_str);
+
+    /* 2. Entry offset at EOF must be rejected at load time */
+    uint8_t* eof_entry = (uint8_t*)malloc((size_t)sz);
+    TEST_ASSERT(eof_entry != NULL, "malloc eof_entry");
+    memcpy(eof_entry, buf, (size_t)sz);
+    uint32_t eof_val = (uint32_t)sz;
+    eof_entry[idx_off + 8] = (uint8_t)(eof_val & 0xFF);
+    eof_entry[idx_off + 9] = (uint8_t)((eof_val >> 8) & 0xFF);
+    eof_entry[idx_off + 10] = (uint8_t)((eof_val >> 16) & 0xFF);
+    eof_entry[idx_off + 11] = (uint8_t)((eof_val >> 24) & 0xFF);
+    TEST_ASSERT(verba_load_bytes(eof_entry, (size_t)sz) == NULL, "entry_offset at EOF rejected");
+    free(eof_entry);
+
+    /* 3. Unknown entry_type must be rejected at load time */
+    uint8_t* bad_type = (uint8_t*)malloc((size_t)sz);
+    TEST_ASSERT(bad_type != NULL, "malloc bad_type");
+    memcpy(bad_type, buf, (size_t)sz);
+    bad_type[idx_off + 12] = 99;
+    TEST_ASSERT(verba_load_bytes(bad_type, (size_t)sz) == NULL, "unknown entry_type rejected");
+    free(bad_type);
+
+    free(buf);
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const char* smo_path = "../../testdata/fixtures/minimal.smo";
     if (argc > 1) {
@@ -127,6 +202,7 @@ int main(int argc, char** argv) {
     if (test_xxhash64_canonical() != 0) return 1;
     if (test_golden_smo_minimal(smo_path) != 0) return 1;
     if (test_malformed_smo() != 0) return 1;
+    if (test_corrupted_offsets(smo_path) != 0) return 1;
 
     printf("PASS: All %d assertions passed successfully!\n", g_tests_passed);
     return 0;

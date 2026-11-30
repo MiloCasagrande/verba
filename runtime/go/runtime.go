@@ -180,12 +180,27 @@ func LoadBytes(data []byte) (*Catalog, error) {
 			return nil, ErrCorruptedBinary
 		}
 
-		// Verify alignment of all entries in index table
+		// Verify alignment and bounds of all entries in index table
 		for m := uint32(0); m < msgCount; m++ {
 			msgPos := indexTableOffset + uint64(m)*16
 			entryOffset := binary.LittleEndian.Uint32(data[msgPos+8 : msgPos+12])
 			if entryOffset%8 != 0 || uint64(entryOffset) > fileSize {
 				return nil, fmt.Errorf("%w: entry offset %d in locale %s", ErrUnalignedTable, entryOffset, id)
+			}
+			entryType := data[msgPos+12]
+			var minSize uint64
+			switch entryType {
+			case EntryTypeStatic:
+				minSize = 7
+			case EntryTypeParameterized:
+				minSize = 2
+			case EntryTypeDynamic:
+				minSize = 12
+			default:
+				return nil, fmt.Errorf("%w: unknown entry type %d in locale %s", ErrCorruptedBinary, entryType, id)
+			}
+			if uint64(entryOffset)+minSize > fileSize {
+				return nil, fmt.Errorf("%w: entry at %d truncated in locale %s", ErrCorruptedBinary, entryOffset, id)
 			}
 		}
 
@@ -219,7 +234,7 @@ func LoadFile(path string) (*Catalog, error) {
 	return LoadBytes(data)
 }
 
-func (c *Catalog) readUint16(offset uint32) uint16 {
+func (c *Catalog) readUint16(offset uint64) uint16 {
 	return binary.LittleEndian.Uint16(c.data[offset : offset+2])
 }
 
@@ -261,10 +276,16 @@ func (c *Catalog) Lookup(msgctxt, msgid string) (string, bool) {
 		return "", false
 	}
 
-	strOffset := c.readUint16(entryOffset + 3)
-	strLen := c.readUint16(entryOffset + 5)
+	if uint64(entryOffset)+7 > uint64(len(c.data)) {
+		return "", false
+	}
+	strOffset := c.readUint16(uint64(entryOffset) + 3)
+	strLen := c.readUint16(uint64(entryOffset) + 5)
 	if strLen == 0 {
 		return "", true
+	}
+	if int(strOffset)+int(strLen) > len(c.data) {
+		return "", false
 	}
 	return unsafe.String(&c.data[strOffset], int(strLen)), true
 }
@@ -384,9 +405,15 @@ func (c *Catalog) resolveEntry(loc *LocaleEntry, entryOffset uint32, entryType u
 	switch entryType {
 	case EntryTypeStatic:
 		// Static variant: segment_count is 1, literal at strOffset
-		strOffset := c.readUint16(entryOffset + 3)
-		strLen := c.readUint16(entryOffset + 5)
+		if uint64(entryOffset)+7 > uint64(len(c.data)) {
+			return ""
+		}
+		strOffset := c.readUint16(uint64(entryOffset) + 3)
+		strLen := c.readUint16(uint64(entryOffset) + 5)
 		if strLen == 0 {
+			return ""
+		}
+		if int(strOffset)+int(strLen) > len(c.data) {
 			return ""
 		}
 		return unsafe.String(&c.data[strOffset], int(strLen))
@@ -399,7 +426,11 @@ func (c *Catalog) resolveEntry(loc *LocaleEntry, entryOffset uint32, entryType u
 		cldrBytecode := c.data[c.cldrTableOffset : c.cldrTableOffset+c.cldrTableSize]
 		selVal, _ := findSelectorValue(args)
 		cat := EvaluateCategory(loc.ID, cldrBytecode, selVal)
-		varOffset := uint32(c.readUint16(entryOffset + uint32(cat)*2))
+		jumpOff := uint64(entryOffset) + uint64(cat)*2
+		if jumpOff+2 > uint64(len(c.data)) {
+			return ""
+		}
+		varOffset := uint32(c.readUint16(jumpOff))
 		return c.interpolateVariant(varOffset, args, isRTL)
 
 	default:

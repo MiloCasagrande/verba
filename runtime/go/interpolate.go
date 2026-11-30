@@ -124,17 +124,17 @@ func formatArgValue(val any) string {
 // interpolateVariant assembles template segments into an output string.
 func (c *Catalog) interpolateVariant(varOffset uint32, args Args, isRTL bool) string {
 	data := c.data
-	if int(varOffset+2) > len(data) {
+	if uint64(varOffset)+2 > uint64(len(data)) {
 		return ""
 	}
 
-	segmentCount := int(c.readUint16(varOffset))
-	pos := varOffset + 2
+	segmentCount := int(c.readUint16(uint64(varOffset)))
+	pos := uint64(varOffset) + 2
 
 	var sb strings.Builder
 
 	for i := 0; i < segmentCount; i++ {
-		if int(pos+5) > len(data) {
+		if pos+5 > uint64(len(data)) {
 			break
 		}
 		segType := data[pos]

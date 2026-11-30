@@ -110,3 +110,69 @@ fn test_malformed_smo() {
         Err(VerbaError::UnalignedTable(_, 33))
     ));
 }
+
+#[test]
+fn test_corrupted_offsets_do_not_panic() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    let valid_bytes = fs::read(repo_root.join("testdata/fixtures/minimal.smo")).unwrap();
+
+    let loc_dir_off = u64::from_le_bytes(valid_bytes[24..32].try_into().unwrap()) as usize;
+    let msg_count = u32::from_le_bytes(valid_bytes[loc_dir_off + 10..loc_dir_off + 14].try_into().unwrap()) as usize;
+    let idx_off = u64::from_le_bytes(valid_bytes[loc_dir_off + 16..loc_dir_off + 24].try_into().unwrap()) as usize;
+
+    let mut static_entry_off = None;
+    for m in 0..msg_count {
+        let pos = idx_off + m * 16;
+        if valid_bytes[pos + 12] == 0 {
+            static_entry_off = Some(
+                u32::from_le_bytes(valid_bytes[pos + 8..pos + 12].try_into().unwrap()) as usize,
+            );
+            break;
+        }
+    }
+    let static_entry_off = static_entry_off.expect("static entry in minimal.smo");
+
+    // 1. Out-of-bounds static str_offset (0xFFF0) must not panic
+    let mut bad_str = valid_bytes.clone();
+    bad_str[static_entry_off + 3..static_entry_off + 5].copy_from_slice(&0xFFF0u16.to_le_bytes());
+    let cat = Catalog::from_bytes(&bad_str).unwrap();
+    assert_eq!(cat.lookup(None, "hello_world"), None);
+    assert_eq!(cat.resolve("hello_world", None, None), "hello_world");
+
+    // 2. Entry offset at EOF (8-byte aligned, truncated) must be rejected
+    let mut eof_entry = valid_bytes.clone();
+    let eof_val = eof_entry.len() as u32;
+    eof_entry[idx_off + 8..idx_off + 12].copy_from_slice(&eof_val.to_le_bytes());
+    assert!(matches!(
+        Catalog::from_bytes(&eof_entry),
+        Err(VerbaError::CorruptedBinary(_))
+    ));
+
+    // 3. Unknown entry type must be rejected
+    let mut bad_type = valid_bytes.clone();
+    bad_type[idx_off + 12] = 99;
+    assert!(matches!(
+        Catalog::from_bytes(&bad_type),
+        Err(VerbaError::CorruptedBinary(_))
+    ));
+
+    // 4. Partial string-pool overrun (str_offset < len, str_offset + str_len > len)
+    let mut partial_str = valid_bytes.clone();
+    let near_eof = (partial_str.len() - 2) as u16;
+    partial_str[static_entry_off + 3..static_entry_off + 5].copy_from_slice(&near_eof.to_le_bytes());
+    partial_str[static_entry_off + 5..static_entry_off + 7].copy_from_slice(&10u16.to_le_bytes());
+    let cat_partial = Catalog::from_bytes(&partial_str).unwrap();
+    assert_eq!(cat_partial.lookup(None, "hello_world"), None);
+
+    // 5. Huge message_count (0x1000_0000) must be rejected without 32-bit usize overflow
+    let mut huge_cnt = valid_bytes.clone();
+    huge_cnt[loc_dir_off + 10..loc_dir_off + 14].copy_from_slice(&0x1000_0000u32.to_le_bytes());
+    assert!(matches!(
+        Catalog::from_bytes(&huge_cnt),
+        Err(VerbaError::CorruptedBinary(_))
+    ));
+}
