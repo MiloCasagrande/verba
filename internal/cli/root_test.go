@@ -236,6 +236,36 @@ func main() {
 	}
 }
 
+func TestInvalidConfigIsReported(t *testing.T) {
+	tempDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tempDir, "verba.config.json"), []byte(`{"markers": [`), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	origDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(origDir)
+	if err := os.Chdir(tempDir); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, sub := range []string{"extract", "init", "merge", "check", "compile"} {
+		args := []string{sub}
+		if sub == "init" {
+			args = append(args, "it")
+		}
+		var buf bytes.Buffer
+		rootCmd.SetOut(&buf)
+		rootCmd.SetArgs(args)
+		err := rootCmd.Execute()
+		if err == nil || !strings.Contains(err.Error(), "verba.config.json") {
+			t.Errorf("%s with invalid config: err = %v, want a config parse error", sub, err)
+		}
+	}
+}
+
 func TestCompileCommand(t *testing.T) {
 	tempDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(tempDir, "verba.config.json"), []byte(`{"markers": ["t"]}`), 0644); err != nil {

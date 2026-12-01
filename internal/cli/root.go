@@ -4,7 +4,9 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,10 +51,9 @@ var extractCmd = &cobra.Command{
 			return fmt.Errorf("discovering project root: %w", err)
 		}
 
-		cfgPath := filepath.Join(root, config.ConfigFileName)
-		cfg, err := config.LoadFile(cfgPath)
+		cfg, err := loadConfig(root)
 		if err != nil {
-			cfg = config.DefaultConfig()
+			return err
 		}
 
 		engine := extractor.NewEngine(cfg)
@@ -90,10 +91,9 @@ var initCmd = &cobra.Command{
 			return fmt.Errorf("discovering project root: %w", err)
 		}
 
-		cfgPath := filepath.Join(root, config.ConfigFileName)
-		cfg, err := config.LoadFile(cfgPath)
+		cfg, err := loadConfig(root)
 		if err != nil {
-			cfg = config.DefaultConfig()
+			return err
 		}
 
 		localesDir := filepath.Join(root, cfg.LocalesDir)
@@ -155,10 +155,9 @@ var mergeCmd = &cobra.Command{
 			return fmt.Errorf("discovering project root: %w", err)
 		}
 
-		cfgPath := filepath.Join(root, config.ConfigFileName)
-		cfg, err := config.LoadFile(cfgPath)
+		cfg, err := loadConfig(root)
 		if err != nil {
-			cfg = config.DefaultConfig()
+			return err
 		}
 
 		localesDir := filepath.Join(root, cfg.LocalesDir)
@@ -240,6 +239,16 @@ var mergeCmd = &cobra.Command{
 	},
 }
 
+// loadConfig reads the project config, using defaults only when the file
+// does not exist; a config that exists but cannot be read or parsed is an error.
+func loadConfig(root string) (*config.Config, error) {
+	cfg, err := config.LoadFile(filepath.Join(root, config.ConfigFileName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return config.DefaultConfig(), nil
+	}
+	return cfg, err
+}
+
 // poFileLocale returns the locale of a PO file laid out as <locale>.po or
 // <locale>/LC_MESSAGES/messages.po.
 func poFileLocale(path string) string {
@@ -258,10 +267,9 @@ var checkCmd = &cobra.Command{
 			return fmt.Errorf("discovering project root: %w", err)
 		}
 
-		cfgPath := filepath.Join(root, config.ConfigFileName)
-		cfg, err := config.LoadFile(cfgPath)
+		cfg, err := loadConfig(root)
 		if err != nil {
-			cfg = config.DefaultConfig()
+			return err
 		}
 
 		engine := extractor.NewEngine(cfg)
@@ -358,10 +366,9 @@ var compileCmd = &cobra.Command{
 			return fmt.Errorf("discovering project root: %w", err)
 		}
 
-		cfgPath := filepath.Join(root, config.ConfigFileName)
-		cfg, err := config.LoadFile(cfgPath)
+		cfg, err := loadConfig(root)
 		if err != nil {
-			cfg = config.DefaultConfig()
+			return err
 		}
 
 		localesDir := filepath.Join(root, cfg.LocalesDir)
