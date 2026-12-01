@@ -434,6 +434,7 @@ func (e *Engine) extractJSTS(filename string, src []byte) ([]Message, error) {
 							i++
 						}
 						msgID := parseStringLiteral(string(src[strStart:i]))
+						interpolated := q == '`' && strings.Contains(msgID, "${")
 
 						// Look for comma
 						for i < n && (src[i] == ' ' || src[i] == '\t' || src[i] == '\r' || src[i] == '\n') {
@@ -442,6 +443,9 @@ func (e *Engine) extractJSTS(filename string, src []byte) ([]Message, error) {
 							}
 							i++
 						}
+
+						// Only a lone literal is a static message ID; "a" + b or `${x}` is not.
+						static := !interpolated && i < n && (src[i] == ',' || src[i] == ')')
 
 						var msgContext string
 						if i < n && src[i] == ',' {
@@ -537,6 +541,10 @@ func (e *Engine) extractJSTS(filename string, src []byte) ([]Message, error) {
 						}
 						if i < n && src[i] == ')' {
 							i++
+						}
+
+						if !static {
+							continue
 						}
 
 						comment, latentVars := matchPrecedingComments(comments, callLine)
@@ -765,6 +773,11 @@ func (e *Engine) extractPython(filename string, src []byte) ([]Message, error) {
 						argRest := string(src[argStart:i])
 						if i < n && src[i] == ')' {
 							i++
+						}
+
+						// Only a lone literal is a static message ID; "a" + b or 'a' 'b' is not.
+						if rest := strings.TrimSpace(argRest); rest != "" && !strings.HasPrefix(rest, ",") {
+							continue
 						}
 
 						var msgContext string

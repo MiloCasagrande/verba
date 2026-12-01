@@ -6,6 +6,7 @@ package extractor_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/MiloCasagrande/verba/internal/config"
@@ -288,5 +289,30 @@ message""")
 	}
 	if messages[1].ID != "Multi\nline\nmessage" {
 		t.Errorf("unexpected message 1 ID: %q", messages[1].ID)
+	}
+}
+
+func TestSkipsNonLiteralMessageIDs(t *testing.T) {
+	e := extractor.NewEngine(config.DefaultConfig())
+	cases := map[string]string{
+		"app.js": "t(\"a\" + name);\nt(`Hi ${name}`);\nt(\"ok\", \"ctx\");\nt(`plain`);\n",
+		"app.py": "t(\"a\" + name)\nt('a' 'b')\nt(\"%s\" % name)\nt(\"ok\", \"ctx\")\n",
+	}
+	for file, src := range cases {
+		msgs, err := e.ExtractSource(file, []byte(src))
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		var ids []string
+		for _, m := range msgs {
+			ids = append(ids, m.ID)
+		}
+		want := []string{"ok"}
+		if file == "app.js" {
+			want = []string{"ok", "plain"}
+		}
+		if strings.Join(ids, "|") != strings.Join(want, "|") {
+			t.Errorf("%s: extracted %q, want %q", file, ids, want)
+		}
 	}
 }
