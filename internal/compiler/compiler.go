@@ -17,6 +17,9 @@ import (
 	"github.com/MiloCasagrande/verba/internal/po"
 )
 
+// flagFuzzy marks a translation that still needs review.
+const flagFuzzy = "fuzzy"
+
 // Compiler translates Gettext PO catalogs into sMO binary bundles.
 type Compiler struct {
 	locale string
@@ -118,12 +121,13 @@ func (c *Compiler) CompileCatalog(cat *po.Catalog, outPath string) error {
 
 // CompileEntries translates PO catalog entries into an 8-byte aligned sMO binary.
 func (c *Compiler) CompileEntries(entries []po.Entry, outputPath string) error {
-	// Filter out obsolete entries
+	// Filter out obsolete entries and fuzzy (unreviewed) translations, as gettext does
 	activeEntries := make([]po.Entry, 0, len(entries))
 	for i := range entries {
-		if !entries[i].IsObsolete {
-			activeEntries = append(activeEntries, entries[i])
+		if entries[i].IsObsolete || entries[i].HasFlag(flagFuzzy) {
+			continue
 		}
+		activeEntries = append(activeEntries, entries[i])
 	}
 
 	// 1. Verify 64-bit hash zero-collision invariant and step seed if necessary

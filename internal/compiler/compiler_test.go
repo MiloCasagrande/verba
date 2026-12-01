@@ -12,6 +12,7 @@ import (
 
 	"github.com/MiloCasagrande/verba/internal/compiler"
 	"github.com/MiloCasagrande/verba/internal/po"
+	verba "github.com/MiloCasagrande/verba/runtime/go"
 )
 
 func TestCompileMinimalSMO(t *testing.T) {
@@ -132,5 +133,27 @@ func BenchmarkHashStreaming(b *testing.B) {
 
 	for i := 0; i < b.N; i++ {
 		_ = hasher.HashStreaming(msgctxt, msgid)
+	}
+}
+
+func TestCompileSkipsFuzzyEntries(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "it.smo")
+	entries := []po.Entry{
+		{MsgID: "Hello", MsgStr: "Ciao"},
+		{MsgID: "Goodbye", MsgStr: "Arrivederci (unreviewed)", Flags: []string{"fuzzy"}},
+	}
+	if err := compiler.NewCompiler("it").CompileEntries(entries, outPath); err != nil {
+		t.Fatalf("CompileEntries failed: %v", err)
+	}
+
+	cat, err := verba.LoadFile(outPath)
+	if err != nil {
+		t.Fatalf("LoadFile failed: %v", err)
+	}
+	if got := cat.T("Hello"); got != "Ciao" {
+		t.Errorf("T(Hello) = %q, want %q", got, "Ciao")
+	}
+	if got := cat.T("Goodbye"); got != "Goodbye" {
+		t.Errorf("fuzzy entry was compiled: T(Goodbye) = %q, want source text", got)
 	}
 }
