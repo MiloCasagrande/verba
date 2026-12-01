@@ -22,16 +22,24 @@ Welcome to **Verba** (_Words, everywhere_). This document defines the engineerin
 ## 2. Directory Structure
 
 ```text
+├── cmd/verba/           # CLI entry point (GPL-3.0-or-later)
+├── internal/            # Compiler, extractor, PO model, checker, config, CLDR bytecode (GPL)
+├── runtime/             # Zero-parser runtimes: core (C99), go, js, python, rust (MPL-2.0)
+├── examples/            # Runnable reference apps, e.g. full-stack SSR (MPL-2.0)
+├── scripts/             # CI, benchmark, and fixture generation scripts
+├── tests/               # Cross-runtime isomorphism and action tests
+├── testdata/            # Golden fixtures (.smo, .json)
 ├── docs/
 │   ├── decisions/       # Architecture Decision Records (ADR-001 to ADR-006)
 │   ├── egm/             # EGM reviews, reports, and drift detection
 │   ├── guides/          # User guides (getting_started.md, verification_and_testing.md)
 │   ├── ideas/           # Refined product concepts (verba.md)
 │   ├── intent/          # Confirmed Statement of Intent (verba_intent.md)
-│   ├── plans/           # Phased roadmap and tactical implementation plans (001-019)
+│   ├── plans/           # Phased roadmap and tactical implementation plans
 │   └── specs/           # Technical specifications (sMO binary format, extraction)
-├── package.json         # Node.js documentation & linting toolchain
-└── AGENTS.md            # This agent rules file
+├── action.yml           # verba-action composite GitHub Action
+├── package.json         # Docs linting, commitlint, and husky hooks
+└── AGENTS.md            # This agent rules file (CLAUDE.md is a symlink to it)
 ```
 
 ---
@@ -42,12 +50,25 @@ Before concluding any task or PR, run the following verification gates:
 
 - **Lint Markdown Docs**: `npm run lint:md` (Must exit 0 with 0 errors)
 - **Format Markdown Docs**: `npm run format:md` (Must exit 0)
-- **Go Tests (when available)**: `go test -v ./...`
+- **Go Tests**: `go test -race ./...`
 - **Go Zero-Allocation Benchmarks**: `go test -bench=. -benchmem ./...`
+- **C Core Tests**: `make -C runtime/core test`
+- **JS/TS Tests**: `npm test --prefix runtime/js`
+- **Python Tests**: `python3 -m unittest discover -s runtime/python/tests`
+- **Rust Tests**: `cargo test --manifest-path runtime/rust/Cargo.toml`
+- **Cross-Runtime Isomorphism**: `python3 tests/verify_isomorphism.py`
 
 ---
 
-## 4. Key References
+## 4. Commits and Licensing
+
+- **Conventional Commits**: Every commit message must pass commitlint (`@commitlint/config-conventional`); the husky `commit-msg` hook enforces it. Keep history linear: rebase, never create merge commits.
+- **SPDX Headers**: Every new source file starts with `SPDX-FileCopyrightText` and `SPDX-License-Identifier` lines. Use `MPL-2.0` under `runtime/` and `examples/`, and `GPL-3.0-or-later` everywhere else.
+- **License Boundary**: Code under `runtime/` must never import from `internal/` or `cmd/`, so the MPL-2.0 runtimes stay free of GPL code.
+
+---
+
+## 5. Key References
 
 - **ADRs**: Read [`docs/decisions/`](docs/decisions/) before modifying binary formats, PO envelopes, or extraction rules.
 - **Binary Format**: Read [`docs/specs/data_model_and_format.md`](docs/specs/data_model_and_format.md) for exact byte structures.
@@ -55,6 +76,6 @@ Before concluding any task or PR, run the following verification gates:
 
 ---
 
-## 5. EGM (Elephant-and-Goldfish Model) Guidelines
+## 6. EGM (Elephant-and-Goldfish Model) Guidelines
 
 All EGM review reports, resolution documents, drift reports, design drafts, and concept briefs MUST strictly be stored under the `docs/` hierarchy (e.g. `docs/egm/`, `docs/plans/`, `docs/decisions/`). Never emit EGM reports or design documents into the repository root.
