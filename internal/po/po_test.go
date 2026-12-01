@@ -245,3 +245,43 @@ msgstr "Riga 1\nRiga 2 con \"virgolette\" e \\barra"
 		t.Errorf("invariant violated: msgstr[0] emitted: %s", reserialized)
 	}
 }
+
+func TestPreviousMsgIDRoundTrip(t *testing.T) {
+	input := `msgid ""
+msgstr ""
+"Language: it\n"
+
+#, fuzzy
+#| msgid "Helo"
+msgid "Hello"
+msgstr "Ciao"
+
+#, fuzzy
+#| msgid ""
+#| "first line\n"
+#| "second line"
+msgid "Two lines"
+msgstr "Due righe"
+`
+	cat, err := po.Parse(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cat.Entries[0].PreviousMsgID; got != "Helo" {
+		t.Errorf("PreviousMsgID = %q, want %q", got, "Helo")
+	}
+	if got := cat.Entries[1].PreviousMsgID; got != "first line\nsecond line" {
+		t.Errorf("multi-line PreviousMsgID = %q", got)
+	}
+
+	// Serializing and parsing again must not change anything.
+	again, err := po.Parse(cat.Serialize())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range cat.Entries {
+		if again.Entries[i].PreviousMsgID != cat.Entries[i].PreviousMsgID || again.Entries[i].MsgStr != cat.Entries[i].MsgStr {
+			t.Errorf("entry %d changed after round trip: %+v", i, again.Entries[i])
+		}
+	}
+}

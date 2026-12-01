@@ -123,7 +123,9 @@ func serializeActiveEntry(sb *strings.Builder, e *Entry) {
 
 	// 5. Previous msgid if present
 	if e.PreviousMsgID != "" {
-		sb.WriteString(fmt.Sprintf("#| msgid %s\n", formatPOString(e.PreviousMsgID)))
+		// Every line of a multi-line string needs the "#| " prefix.
+		prev := strings.ReplaceAll(formatPOString(e.PreviousMsgID), "\n", "\n#| ")
+		sb.WriteString(fmt.Sprintf("#| msgid %s\n", prev))
 	}
 
 	// 6. Context

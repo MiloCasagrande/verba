@@ -73,6 +73,7 @@ func Parse(content string) (*Catalog, error) {
 	var curEntry *Entry
 	var target parseTarget
 	var pluralIndex int
+	inPrevMsgID := false // inside a "#| msgid" block, whose continuation lines start with "#| \""
 
 	flushEntry := func() {
 		if curEntry == nil {
@@ -112,6 +113,10 @@ func Parse(content string) (*Catalog, error) {
 			trimmed = strings.TrimSpace(trimmed[2:])
 		}
 
+		if !strings.HasPrefix(trimmed, "#|") {
+			inPrevMsgID = false
+		}
+
 		// Comment lines
 		if !isObsolete && strings.HasPrefix(trimmed, "#") {
 			e := getOrCreateEntry()
@@ -129,7 +134,16 @@ func Parse(content string) (*Catalog, error) {
 					e.AddFlag(strings.TrimSpace(f))
 				}
 			} else if strings.HasPrefix(trimmed, "#|") {
-				e.PreviousMsgID = strings.TrimSpace(trimmed[2:])
+				prev := strings.TrimSpace(trimmed[2:])
+				if strings.HasPrefix(prev, "msgid_plural") || strings.HasPrefix(prev, "msgctxt") {
+					inPrevMsgID = false
+				} else if strings.HasPrefix(prev, "msgid") {
+					e.PreviousMsgID = unescapeQuotedLiteral(prev)
+					inPrevMsgID = true
+				} else if inPrevMsgID && strings.HasPrefix(prev, "\"") {
+					e.PreviousMsgID += unescapeQuotedLiteral(prev)
+				}
+				continue
 			} else {
 				e.Comments = append(e.Comments, strings.TrimSpace(trimmed[1:]))
 			}
