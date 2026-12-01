@@ -41,6 +41,14 @@ cargo test --manifest-path runtime/rust/Cargo.toml           # Rust runtime
 python3 tests/verify_isomorphism.py                 # Cross-runtime isomorphism
 ```
 
+To run the CI suite on Linux, as GitHub Actions does, start Docker and run:
+
+```bash
+scripts/test_linux.sh
+```
+
+Pass a command to run only that, for example `scripts/test_linux.sh make -C runtime/core test`. Run it for changes to the C runtime: GCC on Linux reports errors that Clang on macOS does not.
+
 See the [Verification and Testing Guide](docs/guides/verification_and_testing.md) for benchmarks and alignment checks.
 
 ## Commit Messages
