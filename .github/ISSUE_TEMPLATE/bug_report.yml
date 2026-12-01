@@ -1,0 +1,49 @@
+name: Bug report
+description: Report incorrect behavior in the CLI, compiler, or a runtime
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - CLI / compiler / extractor
+        - Go runtime
+        - C99 core runtime
+        - JavaScript / TypeScript runtime
+        - Python runtime
+        - Rust runtime
+        - GitHub Action
+        - Documentation
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: v0.1.0 or a commit SHA
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include the command or code you ran and the full output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: A minimal `.po` file, source snippet, or `.smo` file that shows the problem.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: OS, Go/Node/Python/Rust version

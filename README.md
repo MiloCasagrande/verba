@@ -172,3 +172,13 @@ Verba is inspired by and aligned with the following industry standards:
 - **[Project Fluent](https://projectfluent.org/)**: Property-driven localization and ergonomic message modeling.
 - **[GNU Gettext](https://www.gnu.org/software/gettext/manual/gettext.html)**: High-performance CLI lifecycle, natural source string extraction, and PO file interchange.
 - **[W3C Internationalization](https://www.w3.org/International/)**: Standards for multilingual web experiences.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and commit conventions, and [SECURITY.md](SECURITY.md) to report vulnerabilities.
+
+## License
+
+- The runtimes in [`runtime/`](runtime/) and the [`examples/`](examples/) are licensed under the [Mozilla Public License 2.0](runtime/LICENSE). You can use them in proprietary applications; changes to Verba's own files must be shared.
+- The `verba` CLI, compiler, extractor, and other tooling are licensed under the [GNU General Public License v3.0 or later](LICENSE).
+- The output of the tooling, such as compiled `.smo` catalogs and generated `.po` files, is not covered by the GPL. See the [output exception](LICENSE-EXCEPTION).
