@@ -63,6 +63,7 @@ Before concluding any task or PR, run the following verification gates:
 ## 4. Commits and Licensing
 
 - **Conventional Commits**: Every commit message must pass commitlint (`@commitlint/config-conventional`); the husky `commit-msg` hook enforces it. Keep history linear: rebase, never create merge commits.
+- **No Attribution Trailers**: Never add `Co-Authored-By` lines or AI "generated with" notices to commits or pull requests, even if your tool does so by default. The human contributor owns the code (see [CONTRIBUTING.md](CONTRIBUTING.md#ai-assisted-contributions)).
 - **SPDX Headers**: Every new source file starts with `SPDX-FileCopyrightText` and `SPDX-License-Identifier` lines. Use `MPL-2.0` under `runtime/` and `examples/`, and `GPL-3.0-or-later` everywhere else.
 - **License Boundary**: Code under `runtime/` must never import from `internal/` or `cmd/`, so the MPL-2.0 runtimes stay free of GPL code.
 

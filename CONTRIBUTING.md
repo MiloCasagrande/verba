@@ -66,6 +66,20 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/), enf
 - Use the imperative mood ("Add", not "Added") and keep the subject short.
 - Keep history linear: rebase on `main` instead of merging it into your branch.
 
+## AI-Assisted Contributions
+
+You are free to use AI tools. Whoever or whatever wrote the code, you are its author and you are responsible for it.
+
+By submitting a contribution, you confirm that:
+
+- **You own it.** Commits are authored by you alone. Do not add `Co-Authored-By` lines, for AI tools or anyone else, or "generated with" notices to commits or pull requests. commitlint rejects `Co-Authored-By` lines.
+- **You have reviewed and understood it.** You can explain every change and answer review questions about it.
+- **You have tested it.** It builds, passes the checks above, and does what you say it does.
+- **You have the right to submit it.** It can be released under the license of the files it changes, and it contains no code copied from sources with incompatible terms.
+- **You will stand behind it.** Fixing the problems found in review is your job, including in code a tool generated.
+
+Pull requests whose author cannot explain or has not verified them may be closed.
+
 ## Pull Requests
 
 1. Fork the repository and create a branch from `main`.
