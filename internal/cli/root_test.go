@@ -199,6 +199,43 @@ func main() {
 	}
 }
 
+func TestMergeCommandNewLocale(t *testing.T) {
+	tempDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tempDir, "verba.config.json"), []byte(`{"markers": ["t"]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tempDir, "main.go"), []byte(`package main
+func main() {
+	_ = t("Hello")
+}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	origDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(origDir)
+	if err := os.Chdir(tempDir); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	rootCmd.SetOut(&buf)
+	rootCmd.SetArgs([]string{"merge", "it"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("merge failed: %v", err)
+	}
+
+	poData, err := os.ReadFile(filepath.Join(tempDir, "locales", "it.po"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(poData), "\"Language: it\\n\"") {
+		t.Errorf("new locale PO has wrong Language header:\n%s", poData)
+	}
+}
+
 func TestCompileCommand(t *testing.T) {
 	tempDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(tempDir, "verba.config.json"), []byte(`{"markers": ["t"]}`), 0644); err != nil {

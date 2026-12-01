@@ -225,7 +225,7 @@ var mergeCmd = &cobra.Command{
 			if data, err := os.ReadFile(file); err == nil {
 				existingContent = string(data)
 			}
-			merged, err := po.MergeCatalog(existingContent, messages)
+			merged, err := po.MergeCatalog(existingContent, messages, poFileLocale(file))
 			if err != nil {
 				return fmt.Errorf("merging PO file %s: %w", file, err)
 			}
@@ -238,6 +238,15 @@ var mergeCmd = &cobra.Command{
 		cmd.Printf("verba: synchronized POT and merged %d locale file(s)\n", mergedCount)
 		return nil
 	},
+}
+
+// poFileLocale returns the locale of a PO file laid out as <locale>.po or
+// <locale>/LC_MESSAGES/messages.po.
+func poFileLocale(path string) string {
+	if filepath.Base(filepath.Dir(path)) == "LC_MESSAGES" {
+		return filepath.Base(filepath.Dir(filepath.Dir(path)))
+	}
+	return strings.TrimSuffix(filepath.Base(path), ".po")
 }
 
 var checkCmd = &cobra.Command{

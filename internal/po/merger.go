@@ -238,13 +238,14 @@ func parseHeader(msgstr string) *Header {
 }
 
 // MergeCatalog merges extracted messages into an existing PO catalog string.
-// Preserves existing translations, headers, and flags.
-func MergeCatalog(existingPO string, newTemplate []extractor.Message) (string, error) {
+// Preserves existing translations, headers, and flags. locale sets the
+// Language header when the catalog is new or has no header.
+func MergeCatalog(existingPO string, newTemplate []extractor.Message, locale string) (string, error) {
 	var cat *Catalog
 	var err error
 
 	if strings.TrimSpace(existingPO) == "" {
-		cat = NewCatalog("en")
+		cat = NewCatalog(locale)
 	} else {
 		cat, err = Parse(existingPO)
 		if err != nil {
@@ -253,7 +254,7 @@ func MergeCatalog(existingPO string, newTemplate []extractor.Message) (string, e
 	}
 
 	if cat.Header == nil {
-		cat.Header = NewDefaultHeader("en")
+		cat.Header = NewDefaultHeader(locale)
 	} else {
 		now := time.Now().UTC().Format("2006-01-02 15:04-0700")
 		cat.Header.Set("PO-Revision-Date", now)

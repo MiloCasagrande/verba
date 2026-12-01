@@ -56,7 +56,7 @@ msgstr "Ciao, mondo!"
 		{ID: "New message", SourceFile: "main.go", Line: 15},
 	}
 
-	merged, err := po.MergeCatalog(existingPO, newTemplate)
+	merged, err := po.MergeCatalog(existingPO, newTemplate, "en")
 	if err != nil {
 		t.Fatalf("MergeCatalog failed: %v", err)
 	}
@@ -87,7 +87,7 @@ msgstr "Aperto"
 		{ID: "Open", Context: "door", SourceFile: "door.go", Line: 12},
 	}
 
-	merged, err := po.MergeCatalog(existingPO, newTemplate)
+	merged, err := po.MergeCatalog(existingPO, newTemplate, "en")
 	if err != nil {
 		t.Fatalf("MergeCatalog failed: %v", err)
 	}
@@ -174,7 +174,7 @@ msgstr "Vecchio messaggio"
 		{ID: "Brand new", SourceFile: "main.go", Line: 1},
 	}
 
-	merged, err := po.MergeCatalog(existingPO, newTemplate)
+	merged, err := po.MergeCatalog(existingPO, newTemplate, "en")
 	if err != nil {
 		t.Fatalf("MergeCatalog failed: %v", err)
 	}
