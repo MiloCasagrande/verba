@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Milo Casagrande
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 verify_smo_alignment.py — Verifies sMO binary format and 8-byte alignment invariants.
 

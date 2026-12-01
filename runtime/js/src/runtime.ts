@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Milo Casagrande
+// SPDX-License-Identifier: MPL-2.0
+
 import { hashKey } from "./xxhash.js";
 import { evaluateCategory, Category, parseOperands } from "./cldr.js";
 

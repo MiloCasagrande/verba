@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Milo Casagrande
+// SPDX-License-Identifier: MPL-2.0
+
 /**
  * @file verba.h
  * @brief High-precision, zero-parser localization runtime for sMO binaries.

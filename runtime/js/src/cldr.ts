@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Milo Casagrande
+// SPDX-License-Identifier: MPL-2.0
+
 export enum Category {
   Zero = 0,
   One = 1,

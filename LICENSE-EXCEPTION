@@ -1,0 +1,21 @@
+Verba Tooling Output Exception, version 1.0
+
+The Verba command-line tooling (everything in this repository outside the
+runtime/ and examples/ directories) is licensed under the GNU General Public
+License, version 3 or (at your option) any later version ("GPL"). As an
+additional permission under section 7 of the GPL, the copyright holders give
+you the following exception.
+
+The output produced by running the Verba tooling, including compiled .smo
+catalogs, generated or updated .po and .pot files, and reports, is not
+subject to the GPL, even where the tooling copies parts of its own code or
+data into that output (for example, CLDR plural-rule bytecode embedded in
+.smo files). You may use, modify, and distribute that output under terms of
+your choice.
+
+This exception does not apply to the Verba tooling itself, to modified
+versions of it, or to works based on it other than its output.
+
+If you modify the Verba tooling, you may extend this exception to your
+version, but you are not obliged to do so. If you do not wish to do so,
+delete this exception statement from your version.

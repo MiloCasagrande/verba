@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Milo Casagrande
+// SPDX-License-Identifier: MPL-2.0
+
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::env;

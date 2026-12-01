@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Development tools for Verba",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "scripts": {
     "lint:md": "markdownlint-cli2 '**/*.md'",
     "format:md": "prettier --write '**/*.md'",

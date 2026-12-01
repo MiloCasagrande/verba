@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Milo Casagrande
+// SPDX-License-Identifier: MPL-2.0
+
 import { spawn } from "node:child_process";
 import * as http from "node:http";
 import * as path from "node:path";

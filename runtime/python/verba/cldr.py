@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Milo Casagrande
+# SPDX-License-Identifier: MPL-2.0
+
 """CLDR modulo bytecode condition evaluator and xxHash64 implementation."""
 
 from __future__ import annotations

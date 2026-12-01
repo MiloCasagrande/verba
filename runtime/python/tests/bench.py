@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Milo Casagrande
+# SPDX-License-Identifier: MPL-2.0
+
 """Benchmark harness for Python Verba runtime."""
 
 from pathlib import Path

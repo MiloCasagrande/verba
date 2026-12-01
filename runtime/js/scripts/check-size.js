@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Milo Casagrande
+// SPDX-License-Identifier: MPL-2.0
+
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";

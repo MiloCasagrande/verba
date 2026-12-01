@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Milo Casagrande
+// SPDX-License-Identifier: MPL-2.0
+
 //! Standard 64-bit xxHash (XXH64) implementation matching Go, JS, Python, and C.
 
 const PRIME64_1: u64 = 11400714785074694791;

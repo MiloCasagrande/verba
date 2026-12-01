@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Milo Casagrande
+// SPDX-License-Identifier: MPL-2.0
+
 import { VerbaRuntime } from "/runtime.js";
 
 // Helper to convert Base64 string to ArrayBuffer in standard browser environments

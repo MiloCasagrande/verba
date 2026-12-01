@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Milo Casagrande
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # run_ci_checks.sh — Core CI verification script for verba-action.
 
 set -e

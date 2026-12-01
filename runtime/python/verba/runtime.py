@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Milo Casagrande
+# SPDX-License-Identifier: MPL-2.0
+
 """Zero-parser, zero-copy sMO binary localization runtime using memoryview."""
 
 from __future__ import annotations

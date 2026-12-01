@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Milo Casagrande
+# SPDX-License-Identifier: MPL-2.0
+
 """Verba localization runtime for Python using memoryview."""
 
 from .cldr import (

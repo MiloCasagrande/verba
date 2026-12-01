@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Milo Casagrande
+// SPDX-License-Identifier: MPL-2.0
+
 //! Canonical CLDR modulo condition bytecode interpreter and plural evaluator.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

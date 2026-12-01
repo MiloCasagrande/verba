@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Milo Casagrande
+// SPDX-License-Identifier: MPL-2.0
+
 const PRIME64_1 = 11400714785074694791n;
 const PRIME64_2 = 14029467366897019727n;
 const PRIME64_3 = 1609587929392839161n;

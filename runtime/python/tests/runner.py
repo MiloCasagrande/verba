@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Milo Casagrande
+# SPDX-License-Identifier: MPL-2.0
+
 """CLI test runner for Python Verba runtime."""
 
 import json

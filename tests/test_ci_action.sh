@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Milo Casagrande
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # test_ci_action.sh — Tests the verba-action CI verification script locally.
 
 set -e

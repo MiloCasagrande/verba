@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Milo Casagrande
+// SPDX-License-Identifier: MPL-2.0
+
 use std::path::Path;
 use std::time::Instant;
 use verba::OwnedCatalog;

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Milo Casagrande
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 verify_isomorphism.py — Automated Cross-Runtime Isomorphism Verification Suite.
 

@@ -2,6 +2,7 @@
   "name": "@verba/runtime",
   "version": "0.1.0",
   "description": "Lightweight, zero-parser runtime for Verba sMO binary localization catalogs",
+  "license": "MPL-2.0",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

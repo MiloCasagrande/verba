@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Milo Casagrande
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # benchmark_runtimes.sh — Comparative cross-runtime performance benchmarking suite.
 
 set -e
