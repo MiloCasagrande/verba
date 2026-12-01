@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Milo Casagrande
 // SPDX-License-Identifier: MPL-2.0
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import * as fs from "node:fs";
 import * as http from "node:http";
+import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { VerbaRuntime } from "../../runtime/js/dist/index.js";
@@ -14,7 +16,17 @@ console.log("=== Running Verba Zero-Flicker SSR Parity Test ===");
 
 // 1. Spawn the Go SSR server on an ephemeral port
 const port = 8912;
-const serverProcess = spawn("go", ["run", serverFile], {
+
+// Build first, so compile time does not count against the startup timeout, and
+// run the binary directly, so stopping it does not orphan a `go run` child.
+const buildDir = fs.mkdtempSync(path.join(os.tmpdir(), "verba-ssr-"));
+const serverBin = path.join(buildDir, "server");
+execFileSync("go", ["build", "-o", serverBin, serverFile], {
+  cwd: __dirname,
+  stdio: "inherit",
+});
+
+const serverProcess = spawn(serverBin, [], {
   cwd: __dirname,
   env: { ...process.env, PORT: String(port) },
   stdio: ["ignore", "pipe", "pipe"],
@@ -29,6 +41,7 @@ function cleanup() {
   if (serverProcess && !serverProcess.killed) {
     serverProcess.kill("SIGTERM");
   }
+  fs.rmSync(buildDir, { recursive: true, force: true });
 }
 process.on("exit", cleanup);
 process.on("SIGINT", () => { cleanup(); process.exit(1); });
