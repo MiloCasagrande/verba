@@ -61,7 +61,7 @@ To prevent SSR hydration mismatches across runtimes, `sMO` packages the exact ev
 
 ### 2.1 Plural Rule Bytecode
 
-`verba compile` translates the locale's Unicode CLDR cardinal plural rules (for example Polish `few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14`) into bytecode. Runtimes evaluate it with one generic interpreter and contain no per-language rules.
+`verba compile` translates the locale's Unicode CLDR cardinal plural rules, taken from the embedded `internal/cldr/data/plurals.json` (CLDR 49), (for example Polish `few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14`) into bytecode. Runtimes evaluate it with one generic interpreter and contain no per-language rules.
 
 Each instruction is 16 bytes:
 

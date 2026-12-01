@@ -183,3 +183,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and commit conventions
 - The runtimes in [`runtime/`](runtime/) and the [`examples/`](examples/) are licensed under the [Mozilla Public License 2.0](runtime/LICENSE). You can use them in proprietary applications; changes to Verba's own files must be shared.
 - The `verba` CLI, compiler, extractor, and other tooling are licensed under the [GNU General Public License v3.0 or later](LICENSE).
 - The output of the tooling, such as compiled `.smo` catalogs and generated `.po` files, is not covered by the GPL. See the [output exception](LICENSE-EXCEPTION).
+- The compiler embeds Unicode CLDR plural rule data from [`unicode-org/cldr-json`](https://github.com/unicode-org/cldr-json), under the [Unicode License v3](internal/cldr/data/LICENSE).

@@ -74,3 +74,12 @@ func TestParseRuleErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownLocaleIsAnError(t *testing.T) {
+	if _, err := cldr.RulesForLocale("xx"); err == nil {
+		t.Error("RulesForLocale(xx) succeeded, want error")
+	}
+	if _, err := cldr.RulesForLocale("sv_SE"); err != nil {
+		t.Errorf("RulesForLocale(sv_SE): %v", err)
+	}
+}

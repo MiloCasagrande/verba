@@ -6,11 +6,14 @@
 package cldr
 
 import (
+	_ "embed"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Plural categories, in the order of the sMO jump matrix slots.
@@ -86,71 +89,30 @@ func (inst Instruction) Encode() []byte {
 	return b
 }
 
-// pluralRules holds CLDR cardinal rules in CLDR syntax, keyed by locale.
-// Categories absent from a locale fall back to "other".
-var pluralRules = map[string][]string{
-	"en": {"one: i = 1 and v = 0"},
-	"de": {"one: i = 1 and v = 0"},
-	"nl": {"one: i = 1 and v = 0"},
-	"it": {
-		"one: i = 1 and v = 0",
-		"many: e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5",
-	},
-	"es": {
-		"one: n = 1",
-		"many: e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5",
-	},
-	"pt": {
-		"one: i = 0..1",
-		"many: e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5",
-	},
-	"pt_PT": {
-		"one: i = 1 and v = 0",
-		"many: e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5",
-	},
-	"fr": {
-		"one: i = 0,1",
-		"many: e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5",
-	},
-	"ru": {
-		"one: v = 0 and i % 10 = 1 and i % 100 != 11",
-		"few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14",
-		"many: v = 0 and i % 10 = 0 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 11..14",
-	},
-	"uk": {
-		"one: v = 0 and i % 10 = 1 and i % 100 != 11",
-		"few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14",
-		"many: v = 0 and i % 10 = 0 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 11..14",
-	},
-	"be": {
-		"one: n % 10 = 1 and n % 100 != 11",
-		"few: n % 10 = 2..4 and n % 100 != 12..14",
-		"many: n % 10 = 0 or n % 10 = 5..9 or n % 100 = 11..14",
-	},
-	"pl": {
-		"one: i = 1 and v = 0",
-		"few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14",
-		"many: v = 0 and i != 1 and i % 10 = 0..1 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 12..14",
-	},
-	"cs": {"one: i = 1 and v = 0", "few: i = 2..4 and v = 0", "many: v != 0"},
-	"sk": {"one: i = 1 and v = 0", "few: i = 2..4 and v = 0", "many: v != 0"},
-	"ar": {
-		"zero: n = 0",
-		"one: n = 1",
-		"two: n = 2",
-		"few: n % 100 = 3..10",
-		"many: n % 100 = 11..99",
-	},
-	"he": {"one: i = 1 and v = 0 or i = 0 and v != 0", "two: i = 2 and v = 0"},
-	"ja": {},
-	"zh": {},
-	"ko": {},
-	"vi": {},
-	"th": {},
-}
+// plurals.json is cldr-core/supplemental/plurals.json from unicode-org/cldr-json,
+// licensed under the Unicode License v3 (see data/LICENSE).
+//
+//go:embed data/plurals.json
+var pluralsJSON []byte
 
-// defaultRules applies to locales without an entry in pluralRules.
-var defaultRules = []string{"one: i = 1 and v = 0"}
+var (
+	cardinalOnce  sync.Once
+	cardinalRules map[string]map[string]string // locale -> "pluralRule-count-<cat>" -> rule
+	cardinalErr   error
+)
+
+func loadCardinalRules() (map[string]map[string]string, error) {
+	cardinalOnce.Do(func() {
+		var doc struct {
+			Supplemental struct {
+				Cardinal map[string]map[string]string `json:"plurals-type-cardinal"`
+			} `json:"supplemental"`
+		}
+		cardinalErr = json.Unmarshal(pluralsJSON, &doc)
+		cardinalRules = doc.Supplemental.Cardinal
+	})
+	return cardinalRules, cardinalErr
+}
 
 // Rule is one parsed plural rule.
 type Rule struct {
@@ -166,37 +128,46 @@ type Relation struct {
 	Ranges  [][2]uint32
 }
 
-// normalizeLocale converts "pt-PT" to "pt_PT" and returns it with its language.
-func normalizeLocale(locale string) (string, string) {
-	norm := strings.ReplaceAll(strings.TrimSpace(locale), "-", "_")
-	lang, rest, _ := strings.Cut(norm, "_")
-	lang = strings.ToLower(lang)
-	if rest == "" {
-		return lang, lang
-	}
-	return lang + "_" + rest, lang
-}
-
-// RulesForLocale returns the parsed cardinal plural rules for a locale.
+// RulesForLocale returns the parsed CLDR cardinal plural rules for a locale
+// such as "pt_PT", "pt-PT", or "pt", trying the full tag before the language.
 func RulesForLocale(locale string) ([]Rule, error) {
-	full, lang := normalizeLocale(locale)
-	src, ok := pluralRules[full]
-	if !ok {
-		src, ok = pluralRules[lang]
-	}
-	if !ok {
-		src = defaultRules
+	all, err := loadCardinalRules()
+	if err != nil {
+		return nil, fmt.Errorf("loading CLDR plural data: %w", err)
 	}
 
-	rules := make([]Rule, 0, len(src))
-	for _, line := range src {
-		rule, err := ParseRule(line)
+	tag := strings.ReplaceAll(strings.TrimSpace(locale), "_", "-")
+	lang, _, _ := strings.Cut(tag, "-")
+	src, ok := all[tag]
+	if !ok {
+		src, ok = all[strings.ToLower(lang)]
+	}
+	if !ok {
+		return nil, fmt.Errorf("no CLDR plural rules for locale %q", locale)
+	}
+
+	var rules []Rule
+	for cat := CategoryZero; cat < CategoryOther; cat++ {
+		cond, ok := src["pluralRule-count-"+categoryName(cat)]
+		if !ok {
+			continue
+		}
+		rule, err := ParseRule(categoryName(cat) + ": " + cond)
 		if err != nil {
-			return nil, fmt.Errorf("plural rule %q for locale %s: %w", line, locale, err)
+			return nil, fmt.Errorf("plural rule %q for locale %s: %w", cond, locale, err)
 		}
 		rules = append(rules, rule)
 	}
 	return rules, nil
+}
+
+func categoryName(cat uint8) string {
+	for name, c := range CategoryNames {
+		if c == cat {
+			return name
+		}
+	}
+	return ""
 }
 
 // ParseRule parses "category: condition" in CLDR plural rule syntax.

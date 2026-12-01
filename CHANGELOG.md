@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - sMO binary format version 2 ([ADR-007](docs/decisions/0007-smo-v2-named-variables-and-plural-bytecode.md)). Recompile existing `.smo` files.
-- Plural rules are compiled from CLDR rule syntax and evaluated by one generic interpreter in every runtime.
+- Plural rules come from the CLDR 49 plural data (all 225 CLDR locales) and are evaluated by one generic interpreter in every runtime. Compiling a locale without CLDR rules is an error.
 - `msgstr[N]` plural forms are mapped to CLDR categories through the PO `Plural-Forms` header.
 - `.match` messages with several selectors, unknown keys, or no `*` variant now fail to compile.
 

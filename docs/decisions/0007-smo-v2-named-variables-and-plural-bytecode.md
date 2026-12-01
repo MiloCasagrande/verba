@@ -24,7 +24,7 @@ Bump the format to version 2 (see [Data Model and Format](../specs/data_model_an
 - All in-file offsets and lengths are `uint32` or wider.
 - Variable segments store the variable's name in the string pool; runtimes look arguments up by name.
 - Jump matrices store the selector name, 32-bit variant offsets, and exact-match entries for MF2 numeric keys such as `0`.
-- Plural rules compile from CLDR syntax into 16-byte instructions (`CATEGORY`, `OR`, `IN`, `NOT_IN`, `RANGE`) stored per locale. All runtimes share one generic evaluator.
+- Plural rules come from the CLDR plural data embedded in the compiler (`internal/cldr/data/plurals.json`, Unicode License v3) and compile into 16-byte instructions (`CATEGORY`, `OR`, `IN`, `NOT_IN`, `RANGE`) stored per locale. All runtimes share one generic evaluator.
 - Locale descriptors are 40 bytes with 16-byte IDs and a pointer to the locale's plural table.
 - `msgstr[N]` forms are mapped to categories through the catalog's `Plural-Forms` header.
 - Hash collisions and duplicate messages fail compilation instead of changing a seed the runtimes cannot know.
