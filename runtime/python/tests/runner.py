@@ -5,6 +5,7 @@
 """CLI test runner for Python Verba runtime."""
 
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -23,7 +24,8 @@ def main():
     smo_path = sys.argv[1]
     cases_arg = sys.argv[2]
 
-    if Path(cases_arg).exists():
+    # os.path.isfile returns False, not OSError, for long inline JSON.
+    if os.path.isfile(cases_arg):
         cases = json.loads(Path(cases_arg).read_text(encoding="utf-8"))
     else:
         cases = json.loads(cases_arg)

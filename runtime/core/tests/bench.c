@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Milo Casagrande
 // SPDX-License-Identifier: MPL-2.0
 
+#define _POSIX_C_SOURCE 200809L /* strdup, clock_gettime */
+
 #include "verba.h"
 
 #include <stdio.h>

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Milo Casagrande
 // SPDX-License-Identifier: MPL-2.0
 
+#define _POSIX_C_SOURCE 200809L /* strdup, clock_gettime */
+
 #include "verba.h"
 
 #include <ctype.h>
@@ -46,8 +48,8 @@ int main(int argc, char** argv) {
         rewind(fp);
         cases_buf = (char*)malloc(sz + 1);
         if (cases_buf) {
-            fread(cases_buf, 1, sz, fp);
-            cases_buf[sz] = '\0';
+            size_t nread = fread(cases_buf, 1, (size_t)sz, fp);
+            cases_buf[nread] = '\0';
         }
         fclose(fp);
     } else {
