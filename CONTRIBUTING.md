@@ -93,6 +93,7 @@ Verba uses two licenses:
 
 - `runtime/` and `examples/` are licensed under the [Mozilla Public License 2.0](runtime/LICENSE).
 - Everything else, including the `verba` CLI, compiler, and extractor, is licensed under the [GNU GPL v3.0 or later](LICENSE), with an [output exception](LICENSE-EXCEPTION) for compiled catalogs and generated files.
+- `internal/cldr/data/` holds unmodified Unicode CLDR data under the [Unicode License v3](internal/cldr/data/LICENSE). Keep its license files when updating it.
 
 Every source file starts with SPDX headers. Add them to new files, using the license of the directory the file lives in:
 

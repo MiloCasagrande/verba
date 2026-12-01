@@ -1,7 +1,8 @@
 Verba Tooling Output Exception, version 1.0
 
 The Verba command-line tooling (everything in this repository outside the
-runtime/ and examples/ directories) is licensed under the GNU General Public
+runtime/ and examples/ directories, except third-party data such as
+internal/cldr/data/) is licensed under the GNU General Public
 License, version 3 or (at your option) any later version ("GPL"). As an
 additional permission under section 7 of the GPL, the copyright holders give
 you the following exception.
