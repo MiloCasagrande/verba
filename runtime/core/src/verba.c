@@ -815,6 +815,17 @@ size_t verba_resolve_args(const verba_catalog_t* cat,
     return strlen(out_buf);
 }
 
+/* Copies src into dst, truncating to fit; dst is always NUL-terminated. */
+static void copy_truncated(char* dst, size_t dst_size, const char* src) {
+    size_t len = strlen(src);
+    if (len >= dst_size) {
+        len = dst_size - 1;
+    }
+
+    memcpy(dst, src, len);
+    dst[len] = '\0';
+}
+
 size_t verba_resolve_buf(const verba_catalog_t* cat,
                          char* out_buf,
                          size_t out_buf_size,
@@ -865,11 +876,9 @@ size_t verba_resolve_buf(const verba_catalog_t* cat,
                     v_end--;
                 }
 
-                strncpy(key_buf[num_args], k, sizeof(key_buf[num_args]) - 1);
-                key_buf[num_args][sizeof(key_buf[num_args]) - 1] = '\0';
+                copy_truncated(key_buf[num_args], sizeof(key_buf[num_args]), k);
 
-                strncpy(val_buf[num_args], v, sizeof(val_buf[num_args]) - 1);
-                val_buf[num_args][sizeof(val_buf[num_args]) - 1] = '\0';
+                copy_truncated(val_buf[num_args], sizeof(val_buf[num_args]), v);
 
                 parsed_args[num_args].key = key_buf[num_args];
                 parsed_args[num_args].value = val_buf[num_args];
@@ -889,8 +898,7 @@ size_t verba_resolve_buf(const verba_catalog_t* cat,
                 } else {
                     strcpy(key_buf[num_args], "0");
                 }
-                strncpy(val_buf[num_args], item_start, sizeof(val_buf[num_args]) - 1);
-                val_buf[num_args][sizeof(val_buf[num_args]) - 1] = '\0';
+                copy_truncated(val_buf[num_args], sizeof(val_buf[num_args]), item_start);
                 parsed_args[num_args].key = key_buf[num_args];
                 parsed_args[num_args].value = val_buf[num_args];
                 num_args++;
