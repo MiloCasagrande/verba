@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Milo Casagrande
 // SPDX-License-Identifier: MPL-2.0
 
+/**
+ * Generic CLDR plural bytecode evaluator. A locale's plural table is a list of
+ * 16-byte instructions [op u8][arg u8][reserved u16][modulus u32][min u32][max u32]
+ * produced by `verba compile`. See docs/specs/data_model_and_format.md.
+ */
+
 export enum Category {
   Zero = 0,
   One = 1,
@@ -9,11 +15,6 @@ export enum Category {
   Many = 4,
   Other = 5,
 }
-
-export const RuleType = {
-  Cardinal: 0x01,
-  Ordinal: 0x02,
-} as const;
 
 export const Operand = {
   N: 0, // absolute value of source number
@@ -24,13 +25,12 @@ export const Operand = {
   W: 5, // count of visible fraction digits without trailing zeros
 } as const;
 
-export interface Instruction {
-  ruleType: number;
-  operand: number;
-  modulus: number;
-  rangeMin: number;
-  rangeMax: number;
-}
+const OP_CATEGORY = 0x01;
+const OP_OR = 0x02;
+const OP_IN = 0x03;
+const OP_NOT_IN = 0x04;
+const OP_RANGE = 0x05;
+export const INSTRUCTION_SIZE = 16;
 
 export interface CLDROperands {
   n: number;
@@ -39,122 +39,54 @@ export interface CLDROperands {
   f: bigint;
   t: bigint;
   w: number;
+  /** n has a non-zero fractional part */
+  fraction: boolean;
 }
 
+const DECIMAL = /^(\d+)(?:\.(\d*))?$/;
+
 /**
- * Parses arbitrary numeric or string argument into Unicode TR35 CLDR operands.
+ * Parses a number, bigint, or decimal string into Unicode TR35 CLDR operands.
  */
 export function parseOperands(val: unknown): CLDROperands | null {
-  if (val === null || val === undefined) {
-    return null;
-  }
-
   let s: string;
-  let numVal: number;
-
   if (typeof val === "number") {
-    if (!Number.isFinite(val)) {
-      return null;
-    }
-    numVal = Math.abs(val);
-    s = numVal.toString();
+    if (!Number.isFinite(val)) return null;
+    s = Math.abs(val).toString();
+    if (s.includes("e")) return null;
   } else if (typeof val === "bigint") {
-    const absVal = val < 0n ? -val : val;
-    return {
-      n: Number(absVal),
-      i: absVal,
-      v: 0,
-      f: 0n,
-      t: 0n,
-      w: 0,
-    };
+    s = (val < 0n ? -val : val).toString();
   } else if (typeof val === "string") {
-    s = val.trim();
-    if (s.startsWith("-") || s.startsWith("+")) {
-      s = s.slice(1);
-    }
-    if (s === "") {
-      return null;
-    }
-    numVal = Number(s);
-    if (!Number.isFinite(numVal)) {
-      return null;
-    }
+    s = val.trim().replace(/^[+-]/, "");
   } else {
     return null;
   }
 
-  const parts = s.split(".");
-  const intPart = parts[0];
-  let iVal: bigint;
-  try {
-    iVal = BigInt(intPart);
-  } catch {
-    return null;
-  }
-
-  if (parts.length === 1) {
-    return {
-      n: numVal,
-      i: iVal,
-      v: 0,
-      f: 0n,
-      t: 0n,
-      w: 0,
-    };
-  }
-
-  const fracPart = parts[1];
-  const v = fracPart.length;
-  let fVal = 0n;
-  try {
-    fVal = BigInt(fracPart);
-  } catch {
-    // Ignore invalid BigInt
-  }
-
-  const trimmed = fracPart.replace(/0+$/, "");
-  const w = trimmed.length;
-  let tVal = 0n;
-  if (w > 0) {
-    try {
-      tVal = BigInt(trimmed);
-    } catch {
-      // Ignore
-    }
-  }
-
+  const m = DECIMAL.exec(s);
+  if (!m) return null;
+  const frac = m[2] ?? "";
+  const trimmed = frac.replace(/0+$/, "");
   return {
-    n: numVal,
-    i: iVal,
-    v,
-    f: fVal,
-    t: tVal,
-    w,
+    n: Number(s),
+    i: BigInt(m[1]),
+    v: frac.length,
+    f: frac ? BigInt(frac) : 0n,
+    t: trimmed ? BigInt(trimmed) : 0n,
+    w: trimmed.length,
+    fraction: trimmed.length > 0,
   };
 }
 
 /**
- * Decodes an 8-byte slice into an Instruction.
+ * Whether the operand, modulo `mod` when non-zero, lies in [min, max].
+ * A non-integer n is never in an integer range.
  */
-export function decodeInstruction(b: Uint8Array, offset: number = 0): Instruction {
-  return {
-    ruleType: b[offset],
-    operand: b[offset + 1],
-    modulus: b[offset + 2] | (b[offset + 3] << 8),
-    rangeMin: b[offset + 4] | (b[offset + 5] << 8),
-    rangeMax: b[offset + 6] | (b[offset + 7] << 8),
-  };
-}
-
-/**
- * Checks whether an Instruction matches the given operands.
- */
-export function matchInstruction(inst: Instruction, ops: CLDROperands): boolean {
+function inRange(ops: CLDROperands, operand: number, mod: number, min: number, max: number): boolean {
   let val: bigint;
-  switch (inst.operand) {
+  switch (operand) {
     case Operand.N:
-      val = BigInt(Math.trunc(ops.n));
+      if (ops.fraction) return false;
+      val = ops.i;
       break;
     case Operand.I:
       val = ops.i;
@@ -172,149 +104,68 @@ export function matchInstruction(inst: Instruction, ops: CLDROperands): boolean 
       val = BigInt(ops.w);
       break;
     default:
-      return false;
+      val = 0n; // e, c: compact exponent, always 0
   }
-
-  if (inst.modulus > 0) {
-    val = val % BigInt(inst.modulus);
-  }
-
-  return val >= BigInt(inst.rangeMin) && val <= BigInt(inst.rangeMax);
+  if (mod > 0) val %= BigInt(mod);
+  return val >= BigInt(min) && val <= BigInt(max);
 }
 
 /**
- * Evaluates the CLDR plural category for a number and embedded bytecode.
+ * Runs a locale's plural bytecode and returns the first category whose rule
+ * holds, or Category.Other.
  */
-export function evaluateCategory(
-  locale: string,
-  bytecode: Uint8Array,
-  num: unknown
-): Category {
-  const ops = parseOperands(num);
-  if (!ops) {
-    return Category.Other;
-  }
+export function evaluatePlural(bytecode: Uint8Array, ops: CLDROperands): Category {
+  const view = new DataView(bytecode.buffer, bytecode.byteOffset, bytecode.byteLength);
+  let current = -1;
+  let groupOK = true;
+  let inRelation = false;
+  let relIn = false;
+  let relNegate = false;
 
-  const norm = locale.trim().toLowerCase().replace(/-/g, "_");
-  const lang = norm.split("_")[0];
+  for (let pos = 0; pos + INSTRUCTION_SIZE <= bytecode.length; pos += INSTRUCTION_SIZE) {
+    const op = bytecode[pos];
+    const arg = bytecode[pos + 1];
+    const mod = view.getUint32(pos + 4, true);
+    const min = view.getUint32(pos + 8, true);
+    const max = view.getUint32(pos + 12, true);
 
-  const numInst = Math.floor(bytecode.length / 8);
-  if (numInst > 0) {
-    const instructions: Instruction[] = new Array(numInst);
-    for (let i = 0; i < numInst; i++) {
-      instructions[i] = decodeInstruction(bytecode, i * 8);
+    if (op !== OP_RANGE && inRelation) {
+      groupOK = groupOK && relIn !== relNegate;
+      inRelation = false;
     }
-
-    switch (lang) {
-      case "en":
-      case "de":
-      case "es":
-      case "it":
-      case "nl":
-      case "pt":
-        if (
-          instructions.length >= 2 &&
-          matchInstruction(instructions[0], ops) &&
-          matchInstruction(instructions[1], ops)
-        ) {
-          return Category.One;
+    switch (op) {
+      case OP_CATEGORY:
+      case OP_OR:
+        if (current >= 0 && groupOK) return current;
+        if (op === OP_CATEGORY) {
+          if (arg > Category.Other) return Category.Other; // corrupted bytecode
+          current = arg;
         }
+        groupOK = true;
+        break;
+      case OP_IN:
+      case OP_NOT_IN:
+        inRelation = true;
+        relNegate = op === OP_NOT_IN;
+        relIn = inRange(ops, arg, mod, min, max);
+        break;
+      case OP_RANGE:
+        relIn = relIn || inRange(ops, arg, mod, min, max);
+        break;
+      default:
         return Category.Other;
-
-      case "fr":
-        if (
-          instructions.length >= 2 &&
-          matchInstruction(instructions[0], ops) &&
-          matchInstruction(instructions[1], ops)
-        ) {
-          return Category.One;
-        }
-        return Category.Other;
-
-      case "ru":
-      case "uk":
-      case "be":
-        if (ops.v === 0) {
-          const mod10 = ops.i % 10n;
-          const mod100 = ops.i % 100n;
-          if (mod10 === 1n && mod100 !== 11n) {
-            return Category.One;
-          }
-          if (mod10 >= 2n && mod10 <= 4n && (mod100 < 12n || mod100 > 14n)) {
-            return Category.Few;
-          }
-          if (
-            mod10 === 0n ||
-            (mod10 >= 5n && mod10 <= 9n) ||
-            (mod100 >= 11n && mod100 <= 14n)
-          ) {
-            return Category.Many;
-          }
-        }
-        return Category.Other;
-
-      case "pl":
-        if (ops.v === 0) {
-          if (ops.i === 1n) {
-            return Category.One;
-          }
-          const mod10 = ops.i % 10n;
-          const mod100 = ops.i % 100n;
-          if (mod10 >= 2n && mod10 <= 4n && (mod100 < 12n || mod100 > 14n)) {
-            return Category.Few;
-          }
-          return Category.Many;
-        }
-        return Category.Other;
-
-      case "ar":
-        if (ops.n === 0) {
-          return Category.Zero;
-        }
-        if (ops.n === 1) {
-          return Category.One;
-        }
-        if (ops.n === 2) {
-          return Category.Two;
-        }
-        {
-          const nInt = BigInt(Math.trunc(ops.n));
-          const mod100 = nInt % 100n;
-          if (mod100 >= 3n && mod100 <= 10n) {
-            return Category.Few;
-          }
-          if (mod100 >= 11n && mod100 <= 99n) {
-            return Category.Many;
-          }
-        }
-        return Category.Other;
-
-      case "ja":
-      case "zh":
-      case "ko":
-      case "vi":
-      case "th":
-        return Category.Other;
-
-      default: {
-        let allMatch = true;
-        for (const inst of instructions) {
-          if (!matchInstruction(inst, ops)) {
-            allMatch = false;
-            break;
-          }
-        }
-        if (allMatch) {
-          return Category.One;
-        }
-        return Category.Other;
-      }
     }
   }
 
-  // Fallback if no bytecode present
-  if (ops.i === 1n && ops.v === 0) {
-    return Category.One;
-  }
-  return Category.Other;
+  if (inRelation) groupOK = groupOK && relIn !== relNegate;
+  return current >= 0 && groupOK ? current : Category.Other;
+}
+
+/**
+ * Returns the plural category of `val` under the given plural bytecode.
+ * Values that are not numbers get Category.Other.
+ */
+export function evaluateCategory(bytecode: Uint8Array, val: unknown): Category {
+  const ops = parseOperands(val);
+  return ops ? evaluatePlural(bytecode, ops) : Category.Other;
 }

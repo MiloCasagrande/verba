@@ -11,7 +11,7 @@ Welcome to **Verba** (_Words, everywhere_). This document defines the engineerin
    - Primary header is strictly **32 bytes** with magic bytes `VERB` (`0x56 0x45 0x52 0x42`).
    - All multi-byte integers (`uint16`, `uint32`, `uint64`) are **Standard Little-Endian (LE)**.
    - All sub-tables, hash index arrays, and 64-bit integer values MUST align to **8-byte boundaries** (`offset % 8 === 0`). Never construct `BigUint64Array` on unaligned offsets.
-3. **CLDR Modulo Bytecode**: Plural evaluation must use the compact 8-byte modulo bytecode (`[Type, Operand, Modulus, Min, Max]`) embedded in the `sMO` header. Never rely on host `Intl.PluralRules` directly for selection.
+3. **CLDR Plural Bytecode**: Plural evaluation must run the per-locale plural bytecode (16-byte `[Op, Arg, Modulus, Min, Max]` instructions compiled from CLDR rules) through the generic evaluator. Runtimes contain no per-language rules and never rely on host `Intl.PluralRules`.
 4. **Dual-Mode Envelope**:
    - Mode A (Standard Gettext Plurals): Simple 1D count strings use `msgid_plural` and `msgstr[N]`.
    - Mode B (Multidimensional MF2): Complex rules use official Unicode LDML 45+ MF2 syntax (`.match $var`, `{{...}}`, `*`) inside `msgstr` flagged with `#, mf2-format`. Never emit `msgstr[0]` without `msgid_plural`.
@@ -30,7 +30,7 @@ Welcome to **Verba** (_Words, everywhere_). This document defines the engineerin
 ├── tests/               # Cross-runtime isomorphism and action tests
 ├── testdata/            # Golden fixtures (.smo, .json)
 ├── docs/
-│   ├── decisions/       # Architecture Decision Records (ADR-001 to ADR-006)
+│   ├── decisions/       # Architecture Decision Records (ADR-001 to ADR-007)
 │   ├── egm/             # EGM reviews, reports, and drift detection
 │   ├── guides/          # User guides (getting_started.md, verification_and_testing.md)
 │   ├── ideas/           # Refined product concepts (verba.md)

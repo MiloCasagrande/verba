@@ -2,9 +2,22 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { hashKey } from "./xxhash.js";
-import { evaluateCategory, Category, parseOperands } from "./cldr.js";
+import { evaluatePlural, Category, parseOperands, INSTRUCTION_SIZE } from "./cldr.js";
 
 export const SMO_MAGIC = 0x42524556; // "VERB" in LE uint32
+export const SMO_VERSION = 2;
+
+const HEADER_SIZE = 32;
+const LOCALE_ENTRY_SIZE = 40;
+const LOCALE_ID_SIZE = 16;
+const INDEX_ENTRY_SIZE = 16;
+const VARIANT_HEADER_SIZE = 4;
+const SEGMENT_SIZE = 12;
+const MATRIX_HEADER_SIZE = 40;
+const EXACT_ENTRY_SIZE = 16;
+const NO_FALLBACK = 0xffff;
+const SEG_LITERAL = 0x00;
+const SEG_VARIABLE = 0x01;
 
 export const EntryType = {
   Static: 0x00,
@@ -41,6 +54,7 @@ export interface LocaleEntry {
   indexTableOffset: number;
   isRTL: boolean;
   indexView: BigUint64Array;
+  plural: Uint8Array;
 }
 
 const textDecoder = new TextDecoder();
@@ -63,50 +77,21 @@ export function isRTLLocale(locale: string): boolean {
   }
 }
 
-function resolveVariable(
-  varIdx: number,
+/** Looks up a named argument; numeric names also index positional arrays. */
+function lookupArg(
+  name: string,
   args?: Record<string, unknown> | unknown[]
 ): { value: unknown; found: boolean } {
-  if (!args) {
-    return { value: undefined, found: false };
-  }
-
+  if (!args) return { value: undefined, found: false };
   if (Array.isArray(args)) {
-    if (varIdx < args.length) {
-      return { value: args[varIdx], found: true };
-    }
-    return { value: undefined, found: false };
+    const idx = /^\d+$/.test(name) ? Number(name) : -1;
+    return idx >= 0 && idx < args.length
+      ? { value: args[idx], found: true }
+      : { value: undefined, found: false };
   }
-
-  // 1. Direct index lookup by string key "0", "1", etc. or "$0", "$1"
-  const idxStr = varIdx.toString();
-  if (idxStr in args) {
-    return { value: args[idxStr], found: true };
-  }
-  if (`$${idxStr}` in args) {
-    return { value: args[`$${idxStr}`], found: true };
-  }
-
-  // 2. If exactly 1 argument is present, index 0 resolves to it
-  const keys = Object.keys(args);
-  if (keys.length === 1 && varIdx === 0) {
-    return { value: args[keys[0]], found: true };
-  }
-
-  // 3. Common semantic names for index 0
-  if (varIdx === 0) {
-    if ("count" in args) return { value: args.count, found: true };
-    if ("n" in args) return { value: args.n, found: true };
-    if ("name" in args) return { value: args.name, found: true };
-  }
-
-  // 4. Deterministic sorted key fallback
-  const sortedKeys = [...keys].sort();
-  if (varIdx < sortedKeys.length) {
-    return { value: args[sortedKeys[varIdx]], found: true };
-  }
-
-  return { value: undefined, found: false };
+  return Object.prototype.hasOwnProperty.call(args, name)
+    ? { value: args[name], found: true }
+    : { value: undefined, found: false };
 }
 
 function formatArgValue(val: unknown): string {
@@ -120,27 +105,6 @@ function formatArgValue(val: unknown): string {
     return val.toString();
   }
   return String(val);
-}
-
-function findSelectorValue(args?: Record<string, unknown> | unknown[]): unknown | null {
-  if (!args) return null;
-  if (Array.isArray(args)) {
-    return args.length > 0 ? args[0] : null;
-  }
-  if ("count" in args) return args.count;
-  if ("n" in args) return args.n;
-  if ("num" in args) return args.num;
-  if ("0" in args) return args["0"];
-  const keys = Object.keys(args);
-  if (keys.length === 1) {
-    return args[keys[0]];
-  }
-  for (const k of keys) {
-    if (parseOperands(args[k]) !== null) {
-      return args[k];
-    }
-  }
-  return null;
 }
 
 function binarySearchEntry(
@@ -228,9 +192,6 @@ export class Catalog {
   readonly bytes: Uint8Array;
   readonly dataView: DataView;
   readonly flags: number;
-  readonly cldrTableOffset: number;
-  readonly cldrTableSize: number;
-  readonly cldrBytecode: Uint8Array;
   readonly locales: LocaleEntry[];
   readonly localeMap: Map<string, number>;
   defaultLocaleIdx: number = 0;
@@ -259,43 +220,33 @@ export class Catalog {
       throw new VerbaError("invalid sMO header: magic mismatch");
     }
 
-    const version = this.dataView.getUint16(4, true);
-    if (version !== 1) {
-      throw new VerbaError(`unsupported sMO version: expected 1, got ${version}`);
+    const view = this.dataView;
+    const version = view.getUint16(4, true);
+    if (version !== SMO_VERSION) {
+      throw new VerbaError(`unsupported sMO version: expected ${SMO_VERSION}, got ${version}`);
     }
 
-    this.flags = this.dataView.getUint16(6, true);
-    const localeCount = this.dataView.getUint16(8, true);
+    this.flags = view.getUint16(6, true);
+    const localeCount = view.getUint16(8, true);
     if (localeCount === 0) {
       throw new VerbaError("no locales present in sMO binary");
     }
 
-    const headerSize = this.dataView.getUint32(12, true);
-    if (headerSize !== 32) {
-      throw new VerbaError(`invalid header size: expected 32, got ${headerSize}`);
+    const headerSize = view.getUint32(12, true);
+    if (headerSize !== HEADER_SIZE) {
+      throw new VerbaError(`invalid header size: expected ${HEADER_SIZE}, got ${headerSize}`);
     }
 
-    const cldrOffset = Number(this.dataView.getBigUint64(16, true));
-    if (cldrOffset % 8 !== 0 || cldrOffset > fileSize) {
-      throw new VerbaError(`sub-table offset violates 8-byte alignment: CLDR offset ${cldrOffset}`);
+    const pluralSection = Number(view.getBigUint64(16, true));
+    if (pluralSection % 8 !== 0 || pluralSection > fileSize) {
+      throw new VerbaError(`sub-table offset violates 8-byte alignment: plural table offset ${pluralSection}`);
     }
-    this.cldrTableOffset = cldrOffset;
 
-    const localeDirOffset = Number(this.dataView.getBigUint64(24, true));
+    const localeDirOffset = Number(view.getBigUint64(24, true));
     if (localeDirOffset % 8 !== 0 || localeDirOffset > fileSize) {
       throw new VerbaError(`sub-table offset violates 8-byte alignment: locale directory offset ${localeDirOffset}`);
     }
-
-    let cldrSize = 0;
-    if (localeDirOffset >= cldrOffset) {
-      cldrSize = localeDirOffset - cldrOffset;
-    }
-    this.cldrTableSize = cldrSize;
-    this.cldrBytecode = uint8.subarray(cldrOffset, cldrOffset + cldrSize);
-
-    // 2. Parse Locale Directory
-    const locEntrySize = 24;
-    if (localeDirOffset + localeCount * locEntrySize > fileSize) {
+    if (localeDirOffset + localeCount * LOCALE_ENTRY_SIZE > fileSize) {
       throw new VerbaError("sMO binary data out of bounds or corrupted");
     }
 
@@ -303,32 +254,39 @@ export class Catalog {
     this.localeMap = new Map();
 
     for (let i = 0; i < localeCount; i++) {
-      const pos = localeDirOffset + i * locEntrySize;
-      const rawId = uint8.subarray(pos, pos + 8);
-      const id = textDecoder.decode(rawId).replace(/\0+$/, "");
-      const fallbackIdx = this.dataView.getUint16(pos + 8, true);
-      const msgCount = this.dataView.getUint32(pos + 10, true);
-      const indexTableOffset = Number(this.dataView.getBigUint64(pos + 16, true));
+      const pos = localeDirOffset + i * LOCALE_ENTRY_SIZE;
+      const id = textDecoder.decode(uint8.subarray(pos, pos + LOCALE_ID_SIZE)).replace(/\0+$/, "");
+      const fallbackIdx = view.getUint16(pos + 16, true);
+      const msgCount = view.getUint32(pos + 20, true);
+      const indexTableOffset = Number(view.getBigUint64(pos + 24, true));
+      const pluralOffset = view.getUint32(pos + 32, true);
+      const pluralSize = view.getUint32(pos + 36, true);
 
-      if (indexTableOffset % 8 !== 0 || indexTableOffset > fileSize) {
-        throw new VerbaError(
-          `sub-table offset violates 8-byte alignment: index table offset ${indexTableOffset} for locale ${id}`
-        );
+      if (indexTableOffset % 8 !== 0 || indexTableOffset + msgCount * INDEX_ENTRY_SIZE > fileSize) {
+        throw new VerbaError(`sub-table offset violates 8-byte alignment or bounds: index table for locale ${id}`);
+      }
+      if (pluralOffset % 8 !== 0 || pluralSize % INSTRUCTION_SIZE !== 0 || pluralOffset + pluralSize > fileSize) {
+        throw new VerbaError(`sMO binary data out of bounds or corrupted: plural table for locale ${id}`);
       }
 
-      const indexTableSize = msgCount * 16;
-      if (indexTableOffset + indexTableSize > fileSize) {
-        throw new VerbaError("sMO binary data out of bounds or corrupted");
-      }
-
-      // Check alignment of all entries in index table
+      // Verify alignment, type, and minimum size of every indexed entry
       for (let m = 0; m < msgCount; m++) {
-        const msgPos = indexTableOffset + m * 16;
-        const entryOffset = this.dataView.getUint32(msgPos + 8, true);
-        if (entryOffset % 8 !== 0 || entryOffset > fileSize) {
-          throw new VerbaError(
-            `sub-table offset violates 8-byte alignment: entry offset ${entryOffset} in locale ${id}`
-          );
+        const msgPos = indexTableOffset + m * INDEX_ENTRY_SIZE;
+        const entryOffset = view.getUint32(msgPos + 8, true);
+        if (entryOffset % 8 !== 0) {
+          throw new VerbaError(`sub-table offset violates 8-byte alignment: entry offset ${entryOffset} in locale ${id}`);
+        }
+        const entryType = uint8[msgPos + 12];
+        let minSize: number;
+        if (entryType === EntryType.Static || entryType === EntryType.Parameterized) {
+          minSize = VARIANT_HEADER_SIZE;
+        } else if (entryType === EntryType.Dynamic) {
+          minSize = MATRIX_HEADER_SIZE;
+        } else {
+          throw new VerbaError(`sMO binary data out of bounds or corrupted: unknown entry type ${entryType} in locale ${id}`);
+        }
+        if (entryOffset + minSize > fileSize) {
+          throw new VerbaError(`sMO binary data out of bounds or corrupted: entry at ${entryOffset} truncated in locale ${id}`);
         }
       }
 
@@ -340,22 +298,15 @@ export class Catalog {
         );
       }
 
-      const indexView = new BigUint64Array(
-        uint8.buffer,
-        absoluteOffset,
-        msgCount * 2
-      );
-
-      const entry: LocaleEntry = {
+      this.locales.push({
         id,
         fallbackIdx,
         messageCount: msgCount,
         indexTableOffset,
         isRTL: isRTLLocale(id),
-        indexView,
-      };
-
-      this.locales.push(entry);
+        indexView: new BigUint64Array(uint8.buffer, absoluteOffset, msgCount * 2),
+        plural: uint8.subarray(pluralOffset, pluralOffset + pluralSize),
+      });
       this.localeMap.set(id, i);
     }
   }
@@ -376,42 +327,76 @@ export class Catalog {
     isRTL: boolean = false
   ): string {
     const data = this.bytes;
-    if (varOffset + 2 > data.length) {
+    const view = this.dataView;
+    if (varOffset + VARIANT_HEADER_SIZE > data.length) {
       return "";
     }
 
-    const segmentCount = this.dataView.getUint16(varOffset, true);
-    let pos = varOffset + 2;
+    const count = view.getUint16(varOffset, true);
     let result = "";
+    for (let k = 0; k < count; k++) {
+      const pos = varOffset + VARIANT_HEADER_SIZE + k * SEGMENT_SIZE;
+      if (pos + SEGMENT_SIZE > data.length) break;
+      const off = view.getUint32(pos + 4, true);
+      const len = view.getUint32(pos + 8, true);
+      if (off + len > data.length) continue;
+      const text = this.decodeString(off, len);
 
-    for (let i = 0; i < segmentCount; i++) {
-      if (pos + 5 > data.length) break;
-      const segType = data[pos];
-      const strOffset = this.dataView.getUint16(pos + 1, true);
-      const strLen = this.dataView.getUint16(pos + 3, true);
-      pos += 5;
-
-      switch (segType) {
-        case 0x00: {
-          // Literal UTF-8 text slice
-          result += this.decodeString(strOffset, strLen);
-          break;
-        }
-        case 0x01: // Positional parameter
-        case 0x02: { // Formatted parameter
-          const { value, found } = resolveVariable(strOffset, args);
-          const paramStr = found ? formatArgValue(value) : `{${strOffset}}`;
-          if (isRTL) {
-            result += BIDI_FSI + paramStr + BIDI_PDI;
-          } else {
-            result += paramStr;
-          }
-          break;
-        }
+      if (data[pos] === SEG_LITERAL) {
+        result += text;
+      } else if (data[pos] === SEG_VARIABLE) {
+        const { value, found } = lookupArg(text, args);
+        const paramStr = found ? formatArgValue(value) : `{${text}}`;
+        result += isRTL ? BIDI_FSI + paramStr + BIDI_PDI : paramStr;
       }
     }
-
     return result;
+  }
+
+  /**
+   * Picks the variant of a jump matrix for the selector argument: an exact
+   * integer match first, then the plural category.
+   */
+  selectVariant(loc: LocaleEntry, base: number, args?: Record<string, unknown> | unknown[]): number | null {
+    const data = this.bytes;
+    const view = this.dataView;
+    if (base + MATRIX_HEADER_SIZE > data.length) return null;
+    const exactCount = view.getUint32(base + 32, true);
+    if (base + MATRIX_HEADER_SIZE + exactCount * EXACT_ENTRY_SIZE > data.length) return null;
+
+    let category = Category.Other;
+    const selOff = view.getUint32(base, true);
+    const selLen = view.getUint32(base + 4, true);
+    if (selOff + selLen <= data.length) {
+      const { value, found } = lookupArg(this.decodeString(selOff, selLen), args);
+      const ops = found ? parseOperands(value) : null;
+      if (ops) {
+        if (!ops.fraction && ops.v === 0) {
+          for (let k = 0; k < exactCount; k++) {
+            const pos = base + MATRIX_HEADER_SIZE + k * EXACT_ENTRY_SIZE;
+            if (view.getBigUint64(pos, true) === ops.i) {
+              return view.getUint32(pos + 8, true);
+            }
+          }
+        }
+        category = evaluatePlural(loc.plural, ops);
+      }
+    }
+    return view.getUint32(base + 8 + category * 4, true);
+  }
+
+  /** Returns a static variant's text: no segments or one literal segment. */
+  staticString(varOffset: number): string | null {
+    const data = this.bytes;
+    const view = this.dataView;
+    if (varOffset + VARIANT_HEADER_SIZE > data.length) return null;
+    const count = view.getUint16(varOffset, true);
+    if (count === 0) return "";
+    const pos = varOffset + VARIANT_HEADER_SIZE;
+    if (count !== 1 || pos + SEGMENT_SIZE > data.length || data[pos] !== SEG_LITERAL) return null;
+    const off = view.getUint32(pos + 4, true);
+    const len = view.getUint32(pos + 8, true);
+    return off + len <= data.length ? this.decodeString(off, len) : null;
   }
 
   private findEntry(
@@ -438,7 +423,7 @@ export class Catalog {
         return { loc, ...entry };
       }
       if (
-        loc.fallbackIdx === 0xffff ||
+        loc.fallbackIdx === NO_FALLBACK ||
         loc.fallbackIdx >= this.locales.length ||
         loc.fallbackIdx === currentIdx
       ) {
@@ -454,9 +439,7 @@ export class Catalog {
     if (!hit || hit.entryType !== EntryType.Static) {
       return null;
     }
-    const strOffset = this.dataView.getUint16(hit.entryOffset + 3, true);
-    const strLen = this.dataView.getUint16(hit.entryOffset + 5, true);
-    return this.decodeString(strOffset, strLen);
+    return this.staticString(hit.entryOffset);
   }
 
   /**
@@ -478,18 +461,13 @@ export class Catalog {
     const { loc, entryOffset, entryType } = hit;
     const isRTL = loc.isRTL || (this.flags & Flags.BiDiAuto) !== 0;
     switch (entryType) {
-      case EntryType.Static: {
-        const strOffset = this.dataView.getUint16(entryOffset + 3, true);
-        const strLen = this.dataView.getUint16(entryOffset + 5, true);
-        return this.decodeString(strOffset, strLen);
-      }
+      case EntryType.Static:
+        return this.staticString(entryOffset) ?? this.interpolateVariant(entryOffset, args, isRTL);
       case EntryType.Parameterized:
         return this.interpolateVariant(entryOffset, args, isRTL);
       case EntryType.Dynamic: {
-        const selVal = findSelectorValue(args);
-        const category = evaluateCategory(loc.id, this.cldrBytecode, selVal);
-        const varOffset = this.dataView.getUint16(entryOffset + category * 2, true);
-        return this.interpolateVariant(varOffset, args, isRTL);
+        const varOffset = this.selectVariant(loc, entryOffset, args);
+        return varOffset === null ? "" : this.interpolateVariant(varOffset, args, isRTL);
       }
       default:
         return null;

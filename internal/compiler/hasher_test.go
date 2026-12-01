@@ -6,6 +6,7 @@ package compiler
 import (
 	"encoding/binary"
 	"math/bits"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -43,21 +44,9 @@ func invRound64(acc, target uint64) uint64 {
 	return (x - acc) * invPrime2
 }
 
-func TestFindCollisionFreeSeedStepsOnCollision(t *testing.T) {
-	// 1. Unique entries return seed 0
-	unique := []po.Entry{
-		{MsgCtxt: "", MsgID: "hello_world"},
-		{MsgCtxt: "cart", MsgID: "items_count"},
-	}
-	h, err := FindCollisionFreeSeed(unique)
-	if err != nil {
-		t.Fatalf("FindCollisionFreeSeed failed on unique entries: %v", err)
-	}
-	if h.Seed() != 0 {
-		t.Errorf("expected seed 0 for unique entries, got %d", h.Seed())
-	}
-
-	// 2. Construct two distinct 64-byte inputs that collide at seed 0 by inverting round64 on lane v1
+func TestCompileRejectsHashCollisions(t *testing.T) {
+	// Runtimes always hash with seed 0, so a collision cannot be worked
+	// around by changing the seed; the compiler must refuse the catalog.
 	// ponytail: algebraic 2-block xxHash64 collision avoids brute-force search or mock interfaces
 	var seed uint64
 	v1Init := seed + prime64_1 + prime64_2
@@ -82,14 +71,8 @@ func TestFindCollisionFreeSeedStepsOnCollision(t *testing.T) {
 		t.Fatalf("expected synthetic entries to collide at seed 0")
 	}
 
-	stepped, err := FindCollisionFreeSeed([]po.Entry{e1, e2})
-	if err != nil {
-		t.Fatalf("FindCollisionFreeSeed failed to resolve seed-0 collision: %v", err)
-	}
-	if stepped.Seed() == 0 {
-		t.Errorf("expected FindCollisionFreeSeed to step seed past 0 on collision, got %d", stepped.Seed())
-	}
-	if stepped.HashStreaming(e1.MsgCtxt, e1.MsgID) == stepped.HashStreaming(e2.MsgCtxt, e2.MsgID) {
-		t.Errorf("entries still collide at stepped seed %d", stepped.Seed())
+	err := NewCompiler("en").CompileEntries([]po.Entry{e1, e2}, filepath.Join(t.TempDir(), "x.smo"))
+	if err == nil || !strings.Contains(err.Error(), "collision") {
+		t.Errorf("CompileEntries err = %v, want a hash collision error", err)
 	}
 }

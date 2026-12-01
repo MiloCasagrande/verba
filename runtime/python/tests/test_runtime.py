@@ -107,7 +107,7 @@ class TestVerbaRuntime(unittest.TestCase):
 
         # 2. Unsupported version
         bad_ver = bytearray(self.smo_bytes)
-        struct.pack_into("<H", bad_ver, 4, 2)
+        struct.pack_into("<H", bad_ver, 4, 1)
         with self.assertRaises(VerbaError) as ctx:
             Catalog(bad_ver)
         self.assertIn("unsupported sMO version", str(ctx.exception))
@@ -132,30 +132,37 @@ class TestVerbaRuntime(unittest.TestCase):
         self.assertIn("corrupted", str(ctx.exception))
 
     def test_cldr_evaluator_logic(self):
-        # English rules bytecode:
-        # inst 0: i == 1 (mod 0, min 1, max 1)
-        # inst 1: v == 0 (mod 0, min 0, max 0)
-        bytecode = bytearray()
-        bytecode.extend(struct.pack("<BBHHH", 0x01, 1, 0, 1, 1))
-        bytecode.extend(struct.pack("<BBHHH", 0x01, 2, 0, 0, 0))
+        def inst(op, arg, mod, lo, hi):
+            return struct.pack("<BBxxIII", op, arg, mod, lo, hi)
 
-        self.assertEqual(evaluate_category("en_US", bytecode, 1), Category.ONE)
-        self.assertEqual(evaluate_category("en_US", bytecode, 0), Category.OTHER)
-        self.assertEqual(evaluate_category("en_US", bytecode, 2), Category.OTHER)
-        self.assertEqual(evaluate_category("en_US", bytecode, 1.0), Category.ONE)
+        cat_, or_, in_, not_in, range_ = 1, 2, 3, 4, 5
+        n, i, v = 0, 1, 2
+        # en: one: i = 1 and v = 0
+        en = inst(cat_, 1, 0, 0, 0) + inst(in_, i, 0, 1, 1) + inst(in_, v, 0, 0, 0)
+        self.assertEqual(evaluate_category(en, 1), Category.ONE)
+        self.assertEqual(evaluate_category(en, 0), Category.OTHER)
+        self.assertEqual(evaluate_category(en, "1.0"), Category.OTHER)
+        self.assertEqual(evaluate_category(en, 1.0), Category.ONE)
+        self.assertEqual(evaluate_category(en, "abc"), Category.OTHER)
 
-        # Polish
-        self.assertEqual(evaluate_category("pl", bytecode, 1), Category.ONE)
-        self.assertEqual(evaluate_category("pl", bytecode, 2), Category.FEW)
-        self.assertEqual(evaluate_category("pl", bytecode, 5), Category.MANY)
+        # pl: one: i = 1 and v = 0; few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14;
+        # many: v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 12..14
+        pl = (
+            inst(cat_, 1, 0, 0, 0) + inst(in_, i, 0, 1, 1) + inst(in_, v, 0, 0, 0)
+            + inst(cat_, 3, 0, 0, 0) + inst(in_, v, 0, 0, 0) + inst(in_, i, 10, 2, 4) + inst(not_in, i, 100, 12, 14)
+            + inst(cat_, 4, 0, 0, 0) + inst(in_, v, 0, 0, 0) + inst(in_, i, 10, 5, 9)
+            + inst(or_, 0, 0, 0, 0) + inst(in_, v, 0, 0, 0) + inst(in_, i, 100, 12, 14)
+        )
+        for num, want in ((1, Category.ONE), (22, Category.FEW), (5, Category.MANY), (12, Category.MANY), ("1.5", Category.OTHER)):
+            self.assertEqual(evaluate_category(pl, num), want, num)
 
-        # Arabic
-        self.assertEqual(evaluate_category("ar", bytecode, 0), Category.ZERO)
-        self.assertEqual(evaluate_category("ar", bytecode, 1), Category.ONE)
-        self.assertEqual(evaluate_category("ar", bytecode, 2), Category.TWO)
-        self.assertEqual(evaluate_category("ar", bytecode, 5), Category.FEW)
-        self.assertEqual(evaluate_category("ar", bytecode, 15), Category.MANY)
-        self.assertEqual(evaluate_category("ar", bytecode, 100), Category.OTHER)
+        # fr: one: i = 0,1 (two ranges in one relation); ar: few: n % 100 = 3..10
+        fr = inst(cat_, 1, 0, 0, 0) + inst(in_, i, 0, 0, 0) + inst(range_, i, 0, 1, 1)
+        self.assertEqual(evaluate_category(fr, 0), Category.ONE)
+        self.assertEqual(evaluate_category(fr, 2), Category.OTHER)
+        ar = inst(cat_, 3, 0, 0, 0) + inst(in_, n, 100, 3, 10)
+        self.assertEqual(evaluate_category(ar, 103), Category.FEW)
+        self.assertEqual(evaluate_category(ar, 3.5), Category.OTHER)
 
     def test_xxhash64_bit_for_bit_parity(self):
         hello_hash = hash_key("", "hello_world")
@@ -177,7 +184,7 @@ class TestVerbaRuntime(unittest.TestCase):
         self.assertEqual(res, "Welcome back, \u2068Alice\u2069!")
 
         # 2. Direct interpolate_variant with is_rtl=True
-        isolated = bidi_catalog.interpolate_variant(144, {"name": "Bob"}, is_rtl=True)
+        isolated = bidi_catalog.interpolate_variant(224, {"name": "Bob"}, is_rtl=True)
         self.assertEqual(isolated, "Welcome back, \u2068Bob\u2069!")
 
     def test_lookup_static(self):
@@ -222,7 +229,7 @@ class TestVerbaRuntime(unittest.TestCase):
     def test_cyclic_fallback_terminates(self):
         cyclic_buf = bytearray(self.smo_bytes)
         # Mutate fallback_idx of locale 0 (bytes 56..58) from 0xFFFF to 0x0000
-        struct.pack_into("<H", cyclic_buf, 56, 0x0000)
+        struct.pack_into("<H", cyclic_buf, 48, 0x0000)
         cat = Catalog(bytes(cyclic_buf))
         self.assertEqual(cat.t("missing_key"), "missing_key")
 

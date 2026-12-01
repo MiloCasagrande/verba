@@ -12,3 +12,4 @@ This directory records architectural decision records (ADRs) that establish perm
 - [ADR-004: Isomorphic Zero-Parser Runtime and Canonical CLDR Rule Tables](./0004-isomorphic-runtime-canonical-cldr.md) - Embedded CLDR modulo bytecode model.
 - [ADR-005: Multi-Runtime Architecture and Zero-Copy API Boundaries](./0005-multi-runtime-architecture-and-zero-copy-apis.md) - Zero-copy memory boundaries across Go, JS, Python, Rust, and C.
 - [ADR-006: Over-The-Air (OTA) CDN Distribution via Off-Main-Thread Worker Loader](./0006-ota-cdn-distribution-worker-loader.md) - Worker runtime and cryptographic distribution.
+- [ADR-007: sMO v2 with 32-Bit Offsets, Named Variables, and Generic Plural Bytecode](./0007-smo-v2-named-variables-and-plural-bytecode.md) - Binary format version 2.

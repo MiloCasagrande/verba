@@ -10,17 +10,8 @@ import (
 	"strings"
 )
 
+// Plural categories, in jump matrix slot order.
 const (
-	RuleTypeCardinal uint8 = 0x01
-	RuleTypeOrdinal  uint8 = 0x02
-
-	OperandN uint8 = 0 // absolute value of the source number
-	OperandI uint8 = 1 // integer digits of the source number
-	OperandV uint8 = 2 // number of visible fraction digits
-	OperandF uint8 = 3 // visible fraction digits
-	OperandT uint8 = 4 // visible fraction digits without trailing zeros
-	OperandW uint8 = 5 // count of visible fraction digits without trailing zeros
-
 	CategoryZero  uint8 = 0
 	CategoryOne   uint8 = 1
 	CategoryTwo   uint8 = 2
@@ -29,88 +20,62 @@ const (
 	CategoryOther uint8 = 5
 )
 
-// Instruction represents a compact 8-byte CLDR modulo condition bytecode.
-// Layout: [RuleType: 1B] [Operand: 1B] [Modulus: 2B] [RangeMin: 2B] [RangeMax: 2B]
-type Instruction struct {
-	RuleType uint8
-	Operand  uint8
-	Modulus  uint16
-	RangeMin uint16
-	RangeMax uint16
-}
+// Plural bytecode opcodes and operands. See docs/specs/data_model_and_format.md.
+const (
+	opCategory uint8 = 0x01
+	opOr       uint8 = 0x02
+	opIn       uint8 = 0x03
+	opNotIn    uint8 = 0x04
+	opRange    uint8 = 0x05
 
-// DecodeInstruction decodes an 8-byte slice into an Instruction.
-func DecodeInstruction(b []byte) Instruction {
-	return Instruction{
-		RuleType: b[0],
-		Operand:  b[1],
-		Modulus:  binary.LittleEndian.Uint16(b[2:4]),
-		RangeMin: binary.LittleEndian.Uint16(b[4:6]),
-		RangeMax: binary.LittleEndian.Uint16(b[6:8]),
-	}
-}
+	operandN uint8 = 0
+	operandI uint8 = 1
+	operandV uint8 = 2
+	operandF uint8 = 3
+	operandT uint8 = 4
+	operandW uint8 = 5
 
-// CLDROperands represents the parsed operands of a number according to Unicode TR35.
+	instructionSize = 16
+)
+
+// CLDROperands holds the Unicode TR35 plural operands of a number.
 type CLDROperands struct {
-	N float64 // absolute value
-	I uint64  // integer digits
-	V uint8   // visible fraction count
-	F uint64  // visible fraction digits with trailing zeros
-	T uint64  // visible fraction digits without trailing zeros
-	W uint8   // visible fraction digits count without trailing zeros
+	N        float64 // absolute value
+	I        uint64  // integer digits
+	V        uint64  // number of visible fraction digits, with trailing zeros
+	F        uint64  // visible fraction digits, with trailing zeros
+	T        uint64  // visible fraction digits, without trailing zeros
+	W        uint64  // number of visible fraction digits, without trailing zeros
+	Fraction bool    // N has a non-zero fractional part
 }
 
-// ParseOperands extracts CLDR operands from an arbitrary numeric or string argument.
+// ParseOperands extracts CLDR operands from a numeric or string argument.
 func ParseOperands(val any) (CLDROperands, bool) {
-	if val == nil {
-		return CLDROperands{}, false
-	}
-
 	switch v := val.(type) {
 	case int:
-		n := uint64(v)
-		if v < 0 {
-			n = uint64(-v)
-		}
-		return CLDROperands{N: float64(n), I: n}, true
+		return intOperands(int64(v)), true
 	case int64:
-		n := uint64(v)
-		if v < 0 {
-			n = uint64(-v)
-		}
-		return CLDROperands{N: float64(n), I: n}, true
+		return intOperands(v), true
 	case int32:
-		n := uint64(v)
-		if v < 0 {
-			n = uint64(-v)
-		}
-		return CLDROperands{N: float64(n), I: n}, true
+		return intOperands(int64(v)), true
 	case int16:
-		n := uint64(v)
-		if v < 0 {
-			n = uint64(-v)
-		}
-		return CLDROperands{N: float64(n), I: n}, true
+		return intOperands(int64(v)), true
 	case int8:
-		n := uint64(v)
-		if v < 0 {
-			n = uint64(-v)
-		}
-		return CLDROperands{N: float64(n), I: n}, true
+		return intOperands(int64(v)), true
 	case uint:
-		return CLDROperands{N: float64(v), I: uint64(v)}, true
+		return uintOperands(uint64(v)), true
 	case uint64:
-		return CLDROperands{N: float64(v), I: v}, true
+		return uintOperands(v), true
 	case uint32:
-		return CLDROperands{N: float64(v), I: uint64(v)}, true
+		return uintOperands(uint64(v)), true
 	case uint16:
-		return CLDROperands{N: float64(v), I: uint64(v)}, true
+		return uintOperands(uint64(v)), true
 	case uint8:
-		return CLDROperands{N: float64(v), I: uint64(v)}, true
+		return uintOperands(uint64(v)), true
 	case float64:
-		return parseOperandsFloat(v)
+		return parseOperandsString(strconv.FormatFloat(math.Abs(v), 'f', -1, 64))
 	case float32:
-		return parseOperandsFloat(float64(v))
+		return parseOperandsString(strconv.FormatFloat(math.Abs(float64(v)), 'f', -1, 32))
 	case string:
 		return parseOperandsString(v)
 	default:
@@ -118,206 +83,142 @@ func ParseOperands(val any) (CLDROperands, bool) {
 	}
 }
 
-func parseOperandsFloat(f float64) (CLDROperands, bool) {
-	absF := math.Abs(f)
-	s := strconv.FormatFloat(absF, 'f', -1, 64)
-	return parseOperandsString(s)
+func intOperands(v int64) CLDROperands {
+	if v < 0 {
+		return uintOperands(uint64(-(v + 1)) + 1)
+	}
+	return uintOperands(uint64(v))
+}
+
+func uintOperands(v uint64) CLDROperands {
+	return CLDROperands{N: float64(v), I: v}
 }
 
 func parseOperandsString(s string) (CLDROperands, bool) {
 	s = strings.TrimSpace(s)
-	if s == "" {
-		return CLDROperands{}, false
-	}
-	if s[0] == '-' || s[0] == '+' {
+	if s != "" && (s[0] == '-' || s[0] == '+') {
 		s = s[1:]
 	}
-
-	parts := strings.Split(s, ".")
-	intPart := parts[0]
-	iVal, err := strconv.ParseUint(intPart, 10, 64)
+	intPart, frac, _ := strings.Cut(s, ".")
+	i, err := strconv.ParseUint(intPart, 10, 64)
 	if err != nil {
 		return CLDROperands{}, false
 	}
 
-	var ops CLDROperands
-	ops.I = iVal
-
-	if len(parts) == 1 {
-		ops.N = float64(iVal)
+	ops := CLDROperands{N: float64(i), I: i, V: uint64(len(frac))}
+	if frac == "" {
 		return ops, true
 	}
-
-	fracPart := parts[1]
-	ops.V = uint8(len(fracPart))
-
-	fVal, _ := strconv.ParseUint(fracPart, 10, 64)
-	ops.F = fVal
-
-	trimmedFrac := strings.TrimRight(fracPart, "0")
-	ops.W = uint8(len(trimmedFrac))
-	if len(trimmedFrac) > 0 {
-		tVal, _ := strconv.ParseUint(trimmedFrac, 10, 64)
-		ops.T = tVal
+	if ops.F, err = strconv.ParseUint(frac, 10, 64); err != nil {
+		return CLDROperands{}, false
 	}
-
-	nVal, err := strconv.ParseFloat(s, 64)
-	if err == nil {
-		ops.N = nVal
-	} else {
-		ops.N = float64(iVal)
+	trimmed := strings.TrimRight(frac, "0")
+	ops.W = uint64(len(trimmed))
+	if trimmed != "" {
+		ops.T, _ = strconv.ParseUint(trimmed, 10, 64)
+		ops.Fraction = true
 	}
-
+	if n, err := strconv.ParseFloat(intPart+"."+frac, 64); err == nil {
+		ops.N = n
+	}
 	return ops, true
 }
 
-// Match evaluates whether the instruction condition holds for the operands.
-func (inst Instruction) Match(ops *CLDROperands) bool {
+// operandInRange reports whether the operand (modulo mod, when non-zero)
+// lies in [min, max]. A non-integer n is never in an integer range.
+func operandInRange(ops *CLDROperands, operand uint8, mod, min, max uint32) bool {
 	var val uint64
-	switch inst.Operand {
-	case OperandN:
+	switch operand {
+	case operandN:
+		if ops.Fraction {
+			return false
+		}
 		val = uint64(ops.N)
-	case OperandI:
+	case operandI:
 		val = ops.I
-	case OperandV:
-		val = uint64(ops.V)
-	case OperandF:
+	case operandV:
+		val = ops.V
+	case operandF:
 		val = ops.F
-	case OperandT:
+	case operandT:
 		val = ops.T
-	case OperandW:
-		val = uint64(ops.W)
-	default:
-		return false
+	case operandW:
+		val = ops.W
+	default: // e and c: compact exponent, always 0
+		val = 0
 	}
-
-	if inst.Modulus > 0 {
-		val = val % uint64(inst.Modulus)
+	if mod > 0 {
+		val %= uint64(mod)
 	}
-
-	return val >= uint64(inst.RangeMin) && val <= uint64(inst.RangeMax)
+	return val >= uint64(min) && val <= uint64(max)
 }
 
-// EvaluateCategory determines the CLDR plural category for a value.
-func EvaluateCategory(locale string, bytecode []byte, num any) uint8 {
+// evaluatePlural runs the plural bytecode of a locale and returns the first
+// category whose rule holds, or CategoryOther.
+func evaluatePlural(bytecode []byte, ops *CLDROperands) uint8 {
+	current := -1   // category of the rule being evaluated
+	groupOK := true // all relations so far in the current AND group hold
+	inRelation := false
+	relIn, relNegate := false, false
+
+	closeRelation := func() {
+		if inRelation {
+			groupOK = groupOK && relIn != relNegate
+			inRelation = false
+		}
+	}
+	// closeGroup reports whether the group that just ended matched
+	closeGroup := func() bool {
+		closeRelation()
+		return current >= 0 && groupOK
+	}
+
+	for pos := 0; pos+instructionSize <= len(bytecode); pos += instructionSize {
+		inst := bytecode[pos : pos+instructionSize]
+		op, arg := inst[0], inst[1]
+		mod := binary.LittleEndian.Uint32(inst[4:8])
+		min := binary.LittleEndian.Uint32(inst[8:12])
+		max := binary.LittleEndian.Uint32(inst[12:16])
+
+		switch op {
+		case opCategory:
+			if closeGroup() {
+				return uint8(current)
+			}
+			if arg > CategoryOther {
+				return CategoryOther // corrupted bytecode
+			}
+			current = int(arg)
+			groupOK = true
+		case opOr:
+			if closeGroup() {
+				return uint8(current)
+			}
+			groupOK = true
+		case opIn, opNotIn:
+			closeRelation()
+			inRelation = true
+			relNegate = op == opNotIn
+			relIn = operandInRange(ops, arg, mod, min, max)
+		case opRange:
+			relIn = relIn || operandInRange(ops, arg, mod, min, max)
+		default:
+			return CategoryOther
+		}
+	}
+
+	if closeGroup() {
+		return uint8(current)
+	}
+	return CategoryOther
+}
+
+// EvaluateCategory returns the plural category of num under the given plural
+// bytecode. Values that are not numbers get CategoryOther.
+func EvaluateCategory(bytecode []byte, num any) uint8 {
 	ops, ok := ParseOperands(num)
 	if !ok {
 		return CategoryOther
 	}
-
-	// Normalize locale language
-	norm := strings.ToLower(strings.TrimSpace(locale))
-	norm = strings.ReplaceAll(norm, "-", "_")
-	lang := norm
-	if idx := strings.IndexByte(norm, '_'); idx != -1 {
-		lang = norm[:idx]
-	}
-
-	// 1. If embedded bytecode exists, decode and evaluate instructions
-	numInst := len(bytecode) / 8
-	if numInst > 0 {
-		instructions := make([]Instruction, numInst)
-		for i := 0; i < numInst; i++ {
-			instructions[i] = DecodeInstruction(bytecode[i*8 : (i+1)*8])
-		}
-
-		switch lang {
-		case "en", "de", "es", "it", "nl", "pt":
-			// 2 instructions: one: i = 1 and v = 0
-			if len(instructions) >= 2 && instructions[0].Match(&ops) && instructions[1].Match(&ops) {
-				return CategoryOne
-			}
-			return CategoryOther
-
-		case "fr":
-			// 2 instructions: one: i in 0..1 and v = 0
-			if len(instructions) >= 2 && instructions[0].Match(&ops) && instructions[1].Match(&ops) {
-				return CategoryOne
-			}
-			return CategoryOther
-
-		case "ru", "uk", "be":
-			// Slavic rules:
-			// one: v = 0 and i % 10 = 1 and i % 100 != 11
-			// few: v = 0 and i % 10 in 2..4 and i % 100 not in 12..14
-			// many: v = 0 and (i % 10 = 0 or i % 10 in 5..9 or i % 100 in 11..14)
-			if ops.V == 0 {
-				mod10 := ops.I % 10
-				mod100 := ops.I % 100
-				if mod10 == 1 && mod100 != 11 {
-					return CategoryOne
-				}
-				if mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) {
-					return CategoryFew
-				}
-				if mod10 == 0 || (mod10 >= 5 && mod10 <= 9) || (mod100 >= 11 && mod100 <= 14) {
-					return CategoryMany
-				}
-			}
-			return CategoryOther
-
-		case "pl":
-			// Polish rules:
-			// one: i = 1 and v = 0
-			// few: v = 0 and i % 10 in 2..4 and i % 100 not in 12..14
-			// many: v = 0 and i != 1 and i % 10 in 0..1 or v = 0 and i % 10 in 5..9 or v = 0 and i % 100 in 12..14
-			if ops.V == 0 {
-				if ops.I == 1 {
-					return CategoryOne
-				}
-				mod10 := ops.I % 10
-				mod100 := ops.I % 100
-				if mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) {
-					return CategoryFew
-				}
-				return CategoryMany
-			}
-			return CategoryOther
-
-		case "ar":
-			// Arabic rules:
-			// zero: n = 0, one: n = 1, two: n = 2, few: n % 100 in 3..10, many: n % 100 in 11..99
-			nInt := uint64(ops.N)
-			if ops.N == 0 {
-				return CategoryZero
-			}
-			if ops.N == 1 {
-				return CategoryOne
-			}
-			if ops.N == 2 {
-				return CategoryTwo
-			}
-			mod100 := nInt % 100
-			if mod100 >= 3 && mod100 <= 10 {
-				return CategoryFew
-			}
-			if mod100 >= 11 && mod100 <= 99 {
-				return CategoryMany
-			}
-			return CategoryOther
-
-		case "ja", "zh", "ko", "vi", "th":
-			return CategoryOther
-
-		default:
-			// Fallback evaluation against bytecode instructions
-			allMatch := true
-			for _, inst := range instructions {
-				if !inst.Match(&ops) {
-					allMatch = false
-					break
-				}
-			}
-			if allMatch {
-				return CategoryOne
-			}
-			return CategoryOther
-		}
-	}
-
-	// 2. Default fallback if no bytecode in header
-	if ops.I == 1 && ops.V == 0 {
-		return CategoryOne
-	}
-	return CategoryOther
+	return evaluatePlural(bytecode, &ops)
 }

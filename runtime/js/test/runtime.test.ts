@@ -111,7 +111,7 @@ test("Header validation and alignment enforcement", () => {
 
   // 2. Unsupported version
   const badVer = validBuffer.slice(0);
-  new DataView(badVer).setUint16(4, 2, true);
+  new DataView(badVer).setUint16(4, 1, true);
   assert.throws(
     () => new Catalog(badVer),
     (err: any) => err instanceof VerbaError && err.message.includes("unsupported sMO version")
@@ -140,32 +140,49 @@ test("Header validation and alignment enforcement", () => {
   );
 });
 
+/** Encodes one 16-byte plural bytecode instruction. */
+function inst(op: number, arg: number, mod: number, min: number, max: number): number[] {
+  const b = new Uint8Array(16);
+  const v = new DataView(b.buffer);
+  b[0] = op;
+  b[1] = arg;
+  v.setUint32(4, mod, true);
+  v.setUint32(8, min, true);
+  v.setUint32(12, max, true);
+  return [...b];
+}
+
 test("CLDR evaluator logic against embedded bytecode", () => {
-  // English rules:
-  // inst 0: i == 1 (mod 0, min 1, max 1)
-  // inst 1: v == 0 (mod 0, min 0, max 0)
-  const bytecode = new Uint8Array([
-    0x01, 1, 0, 0, 1, 0, 1, 0,
-    0x01, 2, 0, 0, 0, 0, 0, 0,
+  const [CAT, OR, IN, NOT_IN, RANGE] = [1, 2, 3, 4, 5];
+  const [N, I, V] = [0, 1, 2];
+  // en: one: i = 1 and v = 0
+  const en = new Uint8Array([...inst(CAT, 1, 0, 0, 0), ...inst(IN, I, 0, 1, 1), ...inst(IN, V, 0, 0, 0)]);
+  assert.strictEqual(evaluateCategory(en, 1), Category.One);
+  assert.strictEqual(evaluateCategory(en, 0), Category.Other);
+  assert.strictEqual(evaluateCategory(en, "1.0"), Category.Other);
+  assert.strictEqual(evaluateCategory(en, "abc"), Category.Other);
+
+  // pl: one: i = 1 and v = 0; few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14;
+  // many: v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 12..14
+  const pl = new Uint8Array([
+    ...inst(CAT, 1, 0, 0, 0), ...inst(IN, I, 0, 1, 1), ...inst(IN, V, 0, 0, 0),
+    ...inst(CAT, 3, 0, 0, 0), ...inst(IN, V, 0, 0, 0), ...inst(IN, I, 10, 2, 4), ...inst(NOT_IN, I, 100, 12, 14),
+    ...inst(CAT, 4, 0, 0, 0), ...inst(IN, V, 0, 0, 0), ...inst(IN, I, 10, 5, 9),
+    ...inst(OR, 0, 0, 0, 0), ...inst(IN, V, 0, 0, 0), ...inst(IN, I, 100, 12, 14),
   ]);
+  assert.strictEqual(evaluateCategory(pl, 1), Category.One);
+  assert.strictEqual(evaluateCategory(pl, 22), Category.Few);
+  assert.strictEqual(evaluateCategory(pl, 5), Category.Many);
+  assert.strictEqual(evaluateCategory(pl, 12), Category.Many);
+  assert.strictEqual(evaluateCategory(pl, "1.5"), Category.Other);
 
-  assert.strictEqual(evaluateCategory("en_US", bytecode, 1), Category.One);
-  assert.strictEqual(evaluateCategory("en_US", bytecode, 0), Category.Other);
-  assert.strictEqual(evaluateCategory("en_US", bytecode, 2), Category.Other);
-  assert.strictEqual(evaluateCategory("en_US", bytecode, 1.0), Category.One);
-
-  // Polish
-  assert.strictEqual(evaluateCategory("pl", bytecode, 1), Category.One);
-  assert.strictEqual(evaluateCategory("pl", bytecode, 2), Category.Few);
-  assert.strictEqual(evaluateCategory("pl", bytecode, 5), Category.Many);
-
-  // Arabic
-  assert.strictEqual(evaluateCategory("ar", bytecode, 0), Category.Zero);
-  assert.strictEqual(evaluateCategory("ar", bytecode, 1), Category.One);
-  assert.strictEqual(evaluateCategory("ar", bytecode, 2), Category.Two);
-  assert.strictEqual(evaluateCategory("ar", bytecode, 5), Category.Few);
-  assert.strictEqual(evaluateCategory("ar", bytecode, 15), Category.Many);
-  assert.strictEqual(evaluateCategory("ar", bytecode, 100), Category.Other);
+  // fr: one: i = 0,1 (two ranges in one relation); ar: few: n % 100 = 3..10
+  const fr = new Uint8Array([...inst(CAT, 1, 0, 0, 0), ...inst(IN, I, 0, 0, 0), ...inst(RANGE, I, 0, 1, 1)]);
+  assert.strictEqual(evaluateCategory(fr, 0), Category.One);
+  assert.strictEqual(evaluateCategory(fr, 2), Category.Other);
+  const ar = new Uint8Array([...inst(CAT, 3, 0, 0, 0), ...inst(IN, N, 100, 3, 10)]);
+  assert.strictEqual(evaluateCategory(ar, 103), Category.Few);
+  assert.strictEqual(evaluateCategory(ar, 3.5), Category.Other);
 });
 
 test("xxHash64 bit-for-bit parity with Go and Python", () => {
@@ -192,15 +209,15 @@ test("BiDi parameter isolation in RTL or FlagBiDiAuto", () => {
   assert.strictEqual(res, "Welcome back, \u2068Alice\u2069!");
 
   // 2. Direct interpolateVariant with isRTL = true
-  const isolated = bidiCatalog.interpolateVariant(144, { name: "Bob" }, true);
+  const isolated = bidiCatalog.interpolateVariant(224, { name: "Bob" }, true);
   assert.strictEqual(isolated, "Welcome back, \u2068Bob\u2069!");
 });
 
 test("Cyclic fallback_idx terminates and VerbaRuntime routes across catalogs", () => {
   const validBuffer = loadFixtureBuffer();
   const cyclicBuffer = validBuffer.slice(0);
-  // Mutate fallback_idx of locale 0 (bytes 56..58) from 0xFFFF to 0x0000
-  new DataView(cyclicBuffer).setUint16(56, 0x0000, true);
+  // Mutate fallback_idx of locale 0 (bytes 48..50) from 0xFFFF to 0x0000
+  new DataView(cyclicBuffer).setUint16(48, 0x0000, true);
 
   const cyclicCatalog = new Catalog(cyclicBuffer);
   assert.strictEqual(cyclicCatalog.t("missing_key"), "missing_key");
@@ -213,7 +230,7 @@ test("Cyclic fallback_idx terminates and VerbaRuntime routes across catalogs", (
     bidiBuf.byteOffset,
     bidiBuf.byteOffset + bidiBuf.byteLength
   );
-  new Uint8Array(bidiAb, 48, 8).set([0x61, 0x72, 0, 0, 0, 0, 0, 0]); // "ar"
+  new Uint8Array(bidiAb, 32, 16).fill(0).set([0x61, 0x72]); // "ar"
 
   const rt = new VerbaRuntime(validBuffer);
   rt.loadBytes(bidiAb);

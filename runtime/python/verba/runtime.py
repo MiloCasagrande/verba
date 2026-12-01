@@ -13,13 +13,28 @@ import struct
 from typing import Any
 
 from .cldr import (
+    INSTRUCTION_SIZE,
     Category,
-    evaluate_category,
+    evaluate_plural,
     hash_key,
     parse_operands,
 )
 
 SMO_MAGIC = b"VERB"
+SMO_VERSION = 2
+
+HEADER_SIZE = 32
+LOCALE_ENTRY_SIZE = 40
+INDEX_ENTRY_SIZE = 16
+VARIANT_HEADER_SIZE = 4
+SEGMENT_SIZE = 12
+MATRIX_HEADER_SIZE = 40
+EXACT_ENTRY_SIZE = 16
+NO_FALLBACK = 0xFFFF
+SEG_LITERAL = 0x00
+SEG_VARIABLE = 0x01
+
+_SEGMENT = struct.Struct("<BxxxII")
 
 BIDI_FSI = "\u2068"  # First Strong Isolate
 BIDI_PDI = "\u2069"  # Pop Directional Isolate
@@ -62,64 +77,16 @@ def _format_arg_value(val: Any) -> str:
     return str(val)
 
 
-def _resolve_variable(var_idx: int, args: Any) -> tuple[Any, bool]:
-    if args is None:
-        return None, False
-
-    if isinstance(args, (list, tuple)):
-        if 0 <= var_idx < len(args):
-            return args[var_idx], True
-        return None, False
-
+def _lookup_arg(name: str, args: Any) -> tuple[Any, bool]:
+    """Looks up a named argument; numeric names also index positional sequences."""
     if isinstance(args, dict):
-        idx_str = str(var_idx)
-        if idx_str in args:
-            return args[idx_str], True
-        dollar_key = f"${idx_str}"
-        if dollar_key in args:
-            return args[dollar_key], True
-
-        # If exactly 1 argument is present, index 0 resolves to it
-        if len(args) == 1 and var_idx == 0:
-            return next(iter(args.values())), True
-
-        # Common semantic names for index 0
-        if var_idx == 0:
-            if "count" in args:
-                return args["count"], True
-            if "n" in args:
-                return args["n"], True
-            if "name" in args:
-                return args["name"], True
-
-        # Deterministic sorted key fallback
-        sorted_keys = sorted(args.keys())
-        if var_idx < len(sorted_keys):
-            return args[sorted_keys[var_idx]], True
-
+        if name in args:
+            return args[name], True
+    elif isinstance(args, (list, tuple)) and name.isdigit():
+        idx = int(name)
+        if idx < len(args):
+            return args[idx], True
     return None, False
-
-
-def _find_selector_value(args: Any) -> Any:
-    if args is None:
-        return None
-    if isinstance(args, (list, tuple)):
-        return args[0] if args else None
-    if isinstance(args, dict):
-        if "count" in args:
-            return args["count"]
-        if "n" in args:
-            return args["n"]
-        if "num" in args:
-            return args["num"]
-        if "0" in args:
-            return args["0"]
-        if len(args) == 1:
-            return next(iter(args.values()))
-        for v in args.values():
-            if parse_operands(v) is not None:
-                return v
-    return None
 
 
 def _interpolate_fallback(fallback: str, args: Any) -> str:
@@ -227,6 +194,7 @@ class LocaleEntry:
     message_count: int
     index_table_offset: int
     is_rtl: bool
+    plural: memoryview
 
 
 class Catalog:
@@ -253,44 +221,34 @@ class Catalog:
             raise VerbaError("sMO binary data out of bounds or corrupted")
 
         # 1. Validate Primary Header (32 bytes)
-        magic, version, flags, locale_count, reserved, header_size, cldr_offset, locale_dir_offset = (
+        magic, version, flags, locale_count, reserved, header_size, plural_section, locale_dir_offset = (
             struct.unpack_from("<4sHHHHIQQ", view, 0)
         )
 
         if magic != SMO_MAGIC:
             raise VerbaError("invalid sMO header: magic mismatch")
 
-        if version != 1:
-            raise VerbaError(f"unsupported sMO version: expected 1, got {version}")
+        if version != SMO_VERSION:
+            raise VerbaError(f"unsupported sMO version: expected {SMO_VERSION}, got {version}")
 
         self.flags = flags
 
         if locale_count == 0:
             raise VerbaError("no locales present in sMO binary")
 
-        if header_size != 32:
-            raise VerbaError(f"invalid header size: expected 32, got {header_size}")
+        if header_size != HEADER_SIZE:
+            raise VerbaError(f"invalid header size: expected {HEADER_SIZE}, got {header_size}")
 
-        if cldr_offset % 8 != 0 or cldr_offset > file_size:
+        if plural_section % 8 != 0 or plural_section > file_size:
             raise VerbaError(
-                f"sub-table offset violates 8-byte alignment: CLDR offset {cldr_offset}"
+                f"sub-table offset violates 8-byte alignment: plural table offset {plural_section}"
             )
-        self.cldr_table_offset = cldr_offset
 
         if locale_dir_offset % 8 != 0 or locale_dir_offset > file_size:
             raise VerbaError(
                 f"sub-table offset violates 8-byte alignment: locale directory offset {locale_dir_offset}"
             )
-
-        cldr_size = 0
-        if locale_dir_offset >= cldr_offset:
-            cldr_size = locale_dir_offset - cldr_offset
-        self.cldr_table_size = cldr_size
-        self._cldr_bytecode = view[cldr_offset : cldr_offset + cldr_size]
-
-        # 2. Parse Locale Directory
-        loc_entry_size = 24
-        if locale_dir_offset + locale_count * loc_entry_size > file_size:
+        if locale_dir_offset + locale_count * LOCALE_ENTRY_SIZE > file_size:
             raise VerbaError("sMO binary data out of bounds or corrupted")
 
         self.locales: list[LocaleEntry] = []
@@ -298,37 +256,45 @@ class Catalog:
         self.default_locale_idx: int = 0
 
         for i in range(locale_count):
-            pos = locale_dir_offset + i * loc_entry_size
-            raw_id, fallback_idx, msg_count, padding, index_table_offset = (
-                struct.unpack_from("<8sHIHQ", view, pos)
+            pos = locale_dir_offset + i * LOCALE_ENTRY_SIZE
+            raw_id, fallback_idx, msg_count, index_table_offset, plural_offset, plural_size = (
+                struct.unpack_from("<16sHxxIQII", view, pos)
             )
             loc_id = raw_id.rstrip(b"\x00").decode("utf-8", errors="replace")
 
-            if index_table_offset % 8 != 0 or index_table_offset > file_size:
+            if index_table_offset % 8 != 0 or index_table_offset + msg_count * INDEX_ENTRY_SIZE > file_size:
                 raise VerbaError(
-                    f"sub-table offset violates 8-byte alignment: index table offset {index_table_offset} for locale {loc_id}"
+                    f"sub-table offset violates 8-byte alignment or bounds: index table for locale {loc_id}"
                 )
+            if plural_offset % 8 != 0 or plural_size % INSTRUCTION_SIZE != 0 or plural_offset + plural_size > file_size:
+                raise VerbaError(f"sMO binary data out of bounds or corrupted: plural table for locale {loc_id}")
 
-            index_table_size = msg_count * 16
-            if index_table_offset + index_table_size > file_size:
-                raise VerbaError("sMO binary data out of bounds or corrupted")
-
+            # Verify alignment, type, and minimum size of every indexed entry
             for m in range(msg_count):
-                msg_pos = index_table_offset + m * 16
-                entry_offset = struct.unpack_from("<I", view, msg_pos + 8)[0]
-                if entry_offset % 8 != 0 or entry_offset > file_size:
+                entry_offset, entry_type = struct.unpack_from("<IB", view, index_table_offset + m * INDEX_ENTRY_SIZE + 8)
+                if entry_offset % 8 != 0:
                     raise VerbaError(
                         f"sub-table offset violates 8-byte alignment: entry offset {entry_offset} in locale {loc_id}"
                     )
+                if entry_type in (EntryType.STATIC, EntryType.PARAMETERIZED):
+                    min_size = VARIANT_HEADER_SIZE
+                elif entry_type == EntryType.DYNAMIC:
+                    min_size = MATRIX_HEADER_SIZE
+                else:
+                    raise VerbaError(f"sMO binary data out of bounds or corrupted: unknown entry type {entry_type}")
+                if entry_offset + min_size > file_size:
+                    raise VerbaError(f"sMO binary data out of bounds or corrupted: entry at {entry_offset} truncated")
 
-            entry = LocaleEntry(
-                id=loc_id,
-                fallback_idx=fallback_idx,
-                message_count=msg_count,
-                index_table_offset=index_table_offset,
-                is_rtl=is_rtl_locale(loc_id),
+            self.locales.append(
+                LocaleEntry(
+                    id=loc_id,
+                    fallback_idx=fallback_idx,
+                    message_count=msg_count,
+                    index_table_offset=index_table_offset,
+                    is_rtl=is_rtl_locale(loc_id),
+                    plural=view[plural_offset : plural_offset + plural_size],
+                )
             )
-            self.locales.append(entry)
             self.locale_map[loc_id] = i
 
     @classmethod
@@ -344,7 +310,7 @@ class Catalog:
         end = offset + length
         if end > len(self._view):
             return ""
-        return str(self._view[offset:end], "utf-8")
+        return str(self._view[offset:end], "utf-8", errors="replace")
 
     def interpolate_variant(
         self,
@@ -352,32 +318,69 @@ class Catalog:
         args: Any = None,
         is_rtl: bool = False,
     ) -> str:
-        """Interpolates pre-sliced template segments with parameters."""
+        """Assembles a variant's segments; a missing argument renders as {name}."""
         view = self._view
-        if var_offset + 2 > len(view):
+        if var_offset + VARIANT_HEADER_SIZE > len(view):
             return ""
 
-        segment_count = struct.unpack_from("<H", view, var_offset)[0]
-        pos = var_offset + 2
+        (count,) = struct.unpack_from("<H", view, var_offset)
         parts: list[str] = []
-
-        for _ in range(segment_count):
-            if pos + 5 > len(view):
+        for k in range(count):
+            pos = var_offset + VARIANT_HEADER_SIZE + k * SEGMENT_SIZE
+            if pos + SEGMENT_SIZE > len(view):
                 break
-            seg_type, str_offset, str_len = struct.unpack_from("<BHH", view, pos)
-            pos += 5
+            seg_type, off, length = _SEGMENT.unpack_from(view, pos)
+            if off + length > len(view):
+                continue
+            text = self.decode_string(off, length)
 
-            if seg_type == EntryType.STATIC:
-                parts.append(self.decode_string(str_offset, str_len))
-            elif seg_type in (EntryType.PARAMETERIZED, 0x02):
-                value, found = _resolve_variable(str_offset, args)
-                param_str = _format_arg_value(value) if found else f"{{{str_offset}}}"
-                if is_rtl:
-                    parts.append(f"{BIDI_FSI}{param_str}{BIDI_PDI}")
-                else:
-                    parts.append(param_str)
+            if seg_type == SEG_LITERAL:
+                parts.append(text)
+            elif seg_type == SEG_VARIABLE:
+                value, found = _lookup_arg(text, args)
+                param_str = _format_arg_value(value) if found else f"{{{text}}}"
+                parts.append(f"{BIDI_FSI}{param_str}{BIDI_PDI}" if is_rtl else param_str)
 
         return "".join(parts)
+
+    def _static_string(self, var_offset: int) -> str | None:
+        """Returns a static variant's text: no segments or one literal segment."""
+        view = self._view
+        if var_offset + VARIANT_HEADER_SIZE > len(view):
+            return None
+        (count,) = struct.unpack_from("<H", view, var_offset)
+        if count == 0:
+            return ""
+        pos = var_offset + VARIANT_HEADER_SIZE
+        if count != 1 or pos + SEGMENT_SIZE > len(view):
+            return None
+        seg_type, off, length = _SEGMENT.unpack_from(view, pos)
+        if seg_type != SEG_LITERAL or off + length > len(view):
+            return None
+        return self.decode_string(off, length)
+
+    def _select_variant(self, loc: LocaleEntry, base: int, args: Any) -> int | None:
+        """Picks a jump matrix variant: an exact integer match first, then the plural category."""
+        view = self._view
+        if base + MATRIX_HEADER_SIZE > len(view):
+            return None
+        (exact_count,) = struct.unpack_from("<I", view, base + 32)
+        if base + MATRIX_HEADER_SIZE + exact_count * EXACT_ENTRY_SIZE > len(view):
+            return None
+
+        category = Category.OTHER
+        sel_off, sel_len = struct.unpack_from("<II", view, base)
+        if sel_off + sel_len <= len(view):
+            value, found = _lookup_arg(self.decode_string(sel_off, sel_len), args)
+            ops = parse_operands(value) if found else None
+            if ops is not None:
+                if not ops.fraction and ops.v == 0:
+                    for k in range(exact_count):
+                        exact_value, var_offset = struct.unpack_from("<QI", view, base + MATRIX_HEADER_SIZE + k * EXACT_ENTRY_SIZE)
+                        if exact_value == ops.i:
+                            return var_offset
+                category = evaluate_plural(loc.plural, ops)
+        return struct.unpack_from("<I", view, base + 8 + int(category) * 4)[0]
 
     def lookup(self, context: str, id_: str) -> str | None:
         """Fast static string resolution following the bounded fallback chain."""
@@ -398,12 +401,9 @@ class Catalog:
             if match is not None:
                 if match[1] != EntryType.STATIC:
                     return None
-                str_offset, str_len = struct.unpack_from(
-                    "<HH", self._view, match[0] + 3
-                )
-                return self.decode_string(str_offset, str_len)
+                return self._static_string(match[0])
             if (
-                loc_entry.fallback_idx == 0xFFFF
+                loc_entry.fallback_idx == NO_FALLBACK
                 or loc_entry.fallback_idx >= len(self.locales)
                 or loc_entry.fallback_idx == current_idx
             ):
@@ -448,24 +448,19 @@ class Catalog:
                 entry_offset, entry_type = match
                 is_rtl = loc_entry.is_rtl or bool(self.flags & Flags.BIDI_AUTO)
                 if entry_type == EntryType.STATIC:
-                    str_offset, str_len = struct.unpack_from(
-                        "<HH", self._view, entry_offset + 3
-                    )
-                    return self.decode_string(str_offset, str_len)
-                elif entry_type == EntryType.PARAMETERIZED:
+                    static = self._static_string(entry_offset)
+                    if static is not None:
+                        return static
                     return self.interpolate_variant(entry_offset, args, is_rtl=is_rtl)
-                elif entry_type == EntryType.DYNAMIC:
-                    sel_val = _find_selector_value(args)
-                    category = evaluate_category(
-                        loc_entry.id, self._cldr_bytecode, sel_val
-                    )
-                    var_offset = struct.unpack_from(
-                        "<H", self._view, entry_offset + int(category) * 2
-                    )[0]
-                    return self.interpolate_variant(var_offset, args, is_rtl=is_rtl)
+                if entry_type == EntryType.PARAMETERIZED:
+                    return self.interpolate_variant(entry_offset, args, is_rtl=is_rtl)
+                var_offset = self._select_variant(loc_entry, entry_offset, args)
+                if var_offset is None:
+                    return ""
+                return self.interpolate_variant(var_offset, args, is_rtl=is_rtl)
 
             if (
-                loc_entry.fallback_idx == 0xFFFF
+                loc_entry.fallback_idx == NO_FALLBACK
                 or loc_entry.fallback_idx >= len(self.locales)
                 or loc_entry.fallback_idx == current_idx
             ):

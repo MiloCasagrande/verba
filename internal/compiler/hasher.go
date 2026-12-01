@@ -4,10 +4,8 @@
 package compiler
 
 import (
-	"fmt"
 	"math/bits"
 
-	"github.com/MiloCasagrande/verba/internal/po"
 	"github.com/cespare/xxhash/v2"
 )
 
@@ -148,36 +146,4 @@ func xxhash64WithSeed(msgctxt, msgid string, seed uint64) uint64 {
 	h64 ^= h64 >> 32
 
 	return h64
-}
-
-// FindCollisionFreeSeed checks all entries for 64-bit hash collisions.
-// If any collision is found, the seed is stepped until zero collisions occur.
-func FindCollisionFreeSeed(entries []po.Entry) (*Hasher, error) {
-	hasher := NewHasher(0)
-	maxIterations := 1000
-
-	for attempt := 0; attempt < maxIterations; attempt++ {
-		seen := make(map[uint64]string, len(entries))
-		hasCollision := false
-
-		for i := range entries {
-			e := &entries[i]
-			h := hasher.HashStreaming(e.MsgCtxt, e.MsgID)
-			key := e.MsgCtxt + "\x00" + e.MsgID
-			if existing, collision := seen[h]; collision && existing != key {
-				hasCollision = true
-				break
-			}
-			seen[h] = key
-		}
-
-		if !hasCollision {
-			return hasher, nil
-		}
-
-		// Collision occurred; step seed
-		hasher.SetSeed(hasher.Seed() + 1)
-	}
-
-	return nil, fmt.Errorf("unable to find collision-free seed after %d attempts", maxIterations)
 }

@@ -1,13 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Milo Casagrande
 # SPDX-License-Identifier: MPL-2.0
 
-"""CLDR modulo bytecode condition evaluator and xxHash64 implementation."""
+"""Generic CLDR plural bytecode evaluator and xxHash64 implementation."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import enum
 import math
+import re
 import struct
 from typing import Any
 
@@ -111,212 +112,131 @@ class Category(enum.IntEnum):
     OTHER = 5
 
 
-class RuleType(enum.IntEnum):
-    CARDINAL = 0x01
-    ORDINAL = 0x02
-
-
 class Operand(enum.IntEnum):
-    N = 0  # absolute value of source number
-    I = 1  # integer digits of source number
-    V = 2  # count of visible fraction digits
-    F = 3  # visible fraction digits with trailing zeros
-    T = 4  # visible fraction digits without trailing zeros
-    W = 5  # count of visible fraction digits without trailing zeros
+    N = 0  # absolute value
+    I = 1  # integer digits
+    V = 2  # number of visible fraction digits, with trailing zeros
+    F = 3  # visible fraction digits, with trailing zeros
+    T = 4  # visible fraction digits, without trailing zeros
+    W = 5  # number of visible fraction digits, without trailing zeros
 
 
-@dataclass(slots=True)
-class Instruction:
-    rule_type: int
-    operand: int
-    modulus: int
-    range_min: int
-    range_max: int
+# Plural bytecode: 16-byte instructions [op u8][arg u8][reserved u16][modulus u32][min u32][max u32]
+OP_CATEGORY = 0x01
+OP_OR = 0x02
+OP_IN = 0x03
+OP_NOT_IN = 0x04
+OP_RANGE = 0x05
+INSTRUCTION_SIZE = 16
+_INSTRUCTION = struct.Struct("<BBxxIII")
 
-    def match(self, ops: CLDROperands) -> bool:
-        if self.operand == Operand.N:
-            val = int(ops.n)
-        elif self.operand == Operand.I:
-            val = ops.i
-        elif self.operand == Operand.V:
-            val = ops.v
-        elif self.operand == Operand.F:
-            val = ops.f
-        elif self.operand == Operand.T:
-            val = ops.t
-        elif self.operand == Operand.W:
-            val = ops.w
-        else:
-            return False
-
-        if self.modulus > 0:
-            val %= self.modulus
-
-        return self.range_min <= val <= self.range_max
+_DECIMAL = re.compile(r"(\d+)(?:\.(\d*))?")
 
 
 @dataclass(slots=True)
 class CLDROperands:
+    """Unicode TR35 plural operands of a number."""
+
     n: float
     i: int
-    v: int
-    f: int
-    t: int
-    w: int
+    v: int = 0
+    f: int = 0
+    t: int = 0
+    w: int = 0
+    fraction: bool = False  # n has a non-zero fractional part
 
 
 def parse_operands(val: Any) -> CLDROperands | None:
-    """Parses arbitrary numeric or string argument into Unicode TR35 CLDR operands."""
-    if val is None or isinstance(val, bool):
+    """Parses an int, float, or decimal string into CLDR operands."""
+    if isinstance(val, bool) or val is None:
         return None
-
     if isinstance(val, int):
-        abs_val = abs(val)
-        return CLDROperands(n=float(abs_val), i=abs_val, v=0, f=0, t=0, w=0)
-
+        return CLDROperands(n=float(abs(val)), i=abs(val))
     if isinstance(val, float):
-        if math.isnan(val) or math.isinf(val):
+        if not math.isfinite(val):
             return None
-        abs_val = abs(val)
-        if abs_val.is_integer():
-            return CLDROperands(n=abs_val, i=int(abs_val), v=0, f=0, t=0, w=0)
-        s = str(abs_val)
+        s = repr(abs(val))
+        if s.endswith(".0"):
+            s = s[:-2]
     elif isinstance(val, str):
-        s = val.strip()
-        if s.startswith(("+", "-")):
-            s = s[1:]
-        if not s:
-            return None
+        s = val.strip().lstrip("+-")
     else:
         return None
 
-    parts = s.split(".")
-    try:
-        i_val = int(parts[0])
-    except ValueError:
+    m = _DECIMAL.fullmatch(s)
+    if not m:
         return None
-
-    if len(parts) == 1:
-        try:
-            n_val = float(s)
-        except ValueError:
-            n_val = float(i_val)
-        return CLDROperands(n=n_val, i=i_val, v=0, f=0, t=0, w=0)
-
-    frac_part = parts[1]
-    v = len(frac_part)
-    try:
-        f_val = int(frac_part)
-    except ValueError:
-        f_val = 0
-
-    trimmed = frac_part.rstrip("0")
-    w = len(trimmed)
-    t_val = int(trimmed) if w > 0 else 0
-    try:
-        n_val = float(s)
-    except ValueError:
-        n_val = float(i_val)
-
-    return CLDROperands(n=n_val, i=i_val, v=v, f=f_val, t=t_val, w=w)
-
-
-def decode_instruction(
-    bytecode: bytes | bytearray | memoryview, offset: int = 0
-) -> Instruction:
-    """Decodes an 8-byte slice into an Instruction."""
-    rule_type, operand, modulus, range_min, range_max = struct.unpack_from(
-        "<BBHHH", bytecode, offset
-    )
-    return Instruction(
-        rule_type=rule_type,
-        operand=operand,
-        modulus=modulus,
-        range_min=range_min,
-        range_max=range_max,
+    frac = m.group(2) or ""
+    trimmed = frac.rstrip("0")
+    return CLDROperands(
+        n=float(s),
+        i=int(m.group(1)),
+        v=len(frac),
+        f=int(frac) if frac else 0,
+        t=int(trimmed) if trimmed else 0,
+        w=len(trimmed),
+        fraction=bool(trimmed),
     )
 
 
-def evaluate_category(
-    locale: str, bytecode: bytes | bytearray | memoryview, num: Any
-) -> Category:
-    """Evaluates the CLDR plural category for a number and embedded bytecode."""
-    ops = parse_operands(num)
-    if ops is None:
-        return Category.OTHER
+def _in_range(ops: CLDROperands, operand: int, mod: int, lo: int, hi: int) -> bool:
+    """Whether the operand, modulo mod when non-zero, lies in [lo, hi].
+    A non-integer n is never in an integer range."""
+    if operand == Operand.N:
+        if ops.fraction:
+            return False
+        val = ops.i
+    elif operand == Operand.I:
+        val = ops.i
+    elif operand == Operand.V:
+        val = ops.v
+    elif operand == Operand.F:
+        val = ops.f
+    elif operand == Operand.T:
+        val = ops.t
+    elif operand == Operand.W:
+        val = ops.w
+    else:
+        val = 0  # e, c: compact exponent, always 0
+    if mod > 0:
+        val %= mod
+    return lo <= val <= hi
 
-    norm = locale.strip().lower().replace("-", "_")
-    lang = norm.split("_")[0]
 
-    num_inst = len(bytecode) // 8
-    if num_inst > 0:
-        instructions = [
-            decode_instruction(bytecode, i * 8) for i in range(num_inst)
-        ]
+def evaluate_plural(bytecode: bytes | memoryview, ops: CLDROperands) -> Category:
+    """Runs a locale's plural bytecode and returns the first category whose
+    rule holds, or Category.OTHER."""
+    current = -1
+    group_ok = True
+    relation: tuple[bool, bool] | None = None  # (in range, negated)
 
-        if lang in ("en", "de", "es", "it", "nl", "pt"):
-            if (
-                len(instructions) >= 2
-                and instructions[0].match(ops)
-                and instructions[1].match(ops)
-            ):
-                return Category.ONE
-            return Category.OTHER
-
-        elif lang == "fr":
-            if (
-                len(instructions) >= 2
-                and instructions[0].match(ops)
-                and instructions[1].match(ops)
-            ):
-                return Category.ONE
-            return Category.OTHER
-
-        elif lang in ("ru", "uk", "be"):
-            if ops.v == 0:
-                mod10 = ops.i % 10
-                mod100 = ops.i % 100
-                if mod10 == 1 and mod100 != 11:
-                    return Category.ONE
-                if 2 <= mod10 <= 4 and (mod100 < 12 or mod100 > 14):
-                    return Category.FEW
-                if mod10 == 0 or 5 <= mod10 <= 9 or (11 <= mod100 <= 14):
-                    return Category.MANY
-            return Category.OTHER
-
-        elif lang == "pl":
-            if ops.v == 0:
-                if ops.i == 1:
-                    return Category.ONE
-                mod10 = ops.i % 10
-                mod100 = ops.i % 100
-                if 2 <= mod10 <= 4 and (mod100 < 12 or mod100 > 14):
-                    return Category.FEW
-                return Category.MANY
-            return Category.OTHER
-
-        elif lang == "ar":
-            if ops.n == 0:
-                return Category.ZERO
-            if ops.n == 1:
-                return Category.ONE
-            if ops.n == 2:
-                return Category.TWO
-            mod100 = int(ops.n) % 100
-            if 3 <= mod100 <= 10:
-                return Category.FEW
-            if 11 <= mod100 <= 99:
-                return Category.MANY
-            return Category.OTHER
-
-        elif lang in ("ja", "zh", "ko", "vi", "th"):
-            return Category.OTHER
-
+    for pos in range(0, len(bytecode) - INSTRUCTION_SIZE + 1, INSTRUCTION_SIZE):
+        op, arg, mod, lo, hi = _INSTRUCTION.unpack_from(bytecode, pos)
+        if op != OP_RANGE and relation is not None:
+            group_ok = group_ok and relation[0] != relation[1]
+            relation = None
+        if op in (OP_CATEGORY, OP_OR):
+            if current >= 0 and group_ok:
+                return Category(current)
+            if op == OP_CATEGORY:
+                if arg > Category.OTHER:
+                    return Category.OTHER  # corrupted bytecode
+                current = arg
+            group_ok = True
+        elif op in (OP_IN, OP_NOT_IN):
+            relation = (_in_range(ops, arg, mod, lo, hi), op == OP_NOT_IN)
+        elif op == OP_RANGE:
+            if relation is not None:
+                relation = (relation[0] or _in_range(ops, arg, mod, lo, hi), relation[1])
         else:
-            if all(inst.match(ops) for inst in instructions):
-                return Category.ONE
             return Category.OTHER
 
-    if ops.i == 1 and ops.v == 0:
-        return Category.ONE
-    return Category.OTHER
+    if relation is not None:
+        group_ok = group_ok and relation[0] != relation[1]
+    return Category(current) if current >= 0 and group_ok else Category.OTHER
+
+
+def evaluate_category(bytecode: bytes | memoryview, val: Any) -> Category:
+    """Returns the plural category of val under the given plural bytecode."""
+    ops = parse_operands(val)
+    return evaluate_plural(bytecode, ops) if ops is not None else Category.OTHER

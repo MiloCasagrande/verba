@@ -4,102 +4,73 @@
 package cldr_test
 
 import (
-	"encoding/binary"
 	"testing"
 
 	"github.com/MiloCasagrande/verba/internal/cldr"
 )
 
-func TestRulesForLocaleAndEncodeBytecode(t *testing.T) {
-	// ponytail: table-driven test covering every locale family and alignment invariant in rules.go
+func TestCategories(t *testing.T) {
 	cases := []struct {
-		locale    string
-		wantCount int
-		wantFirst *cldr.Instruction
+		locale string
+		want   map[string]string // number -> category
 	}{
-		{
-			locale:    "en",
-			wantCount: 2,
-			wantFirst: &cldr.Instruction{RuleType: cldr.RuleTypeCardinal, Operand: cldr.OperandI, Modulus: 0, RangeMin: 1, RangeMax: 1},
-		},
-		{
-			locale:    "en-US",
-			wantCount: 2,
-			wantFirst: &cldr.Instruction{RuleType: cldr.RuleTypeCardinal, Operand: cldr.OperandI, Modulus: 0, RangeMin: 1, RangeMax: 1},
-		},
-		{
-			locale:    "fr_FR",
-			wantCount: 2,
-			wantFirst: &cldr.Instruction{RuleType: cldr.RuleTypeCardinal, Operand: cldr.OperandI, Modulus: 0, RangeMin: 0, RangeMax: 1},
-		},
-		{
-			locale:    "ru",
-			wantCount: 3,
-			wantFirst: &cldr.Instruction{RuleType: cldr.RuleTypeCardinal, Operand: cldr.OperandV, Modulus: 0, RangeMin: 0, RangeMax: 0},
-		},
-		{
-			locale:    "pl",
-			wantCount: 3,
-			wantFirst: &cldr.Instruction{RuleType: cldr.RuleTypeCardinal, Operand: cldr.OperandI, Modulus: 0, RangeMin: 1, RangeMax: 1},
-		},
-		{
-			locale:    "ar",
-			wantCount: 5,
-			wantFirst: &cldr.Instruction{RuleType: cldr.RuleTypeCardinal, Operand: cldr.OperandN, Modulus: 0, RangeMin: 0, RangeMax: 0},
-		},
-		{
-			locale:    "ja",
-			wantCount: 0,
-			wantFirst: nil,
-		},
-		{
-			locale:    "sv", // fallback to default (en) rules
-			wantCount: 2,
-			wantFirst: &cldr.Instruction{RuleType: cldr.RuleTypeCardinal, Operand: cldr.OperandI, Modulus: 0, RangeMin: 1, RangeMax: 1},
-		},
+		{"en", map[string]string{"0": "other", "1": "one", "1.0": "other", "2": "other"}},
+		{"en_US", map[string]string{"1": "one", "5": "other"}},
+		{"fr", map[string]string{"0": "one", "1": "one", "1.5": "one", "2": "other", "1000000": "many"}},
+		{"pt", map[string]string{"0": "one", "1": "one", "2": "other"}},
+		{"pt-PT", map[string]string{"0": "other", "1": "one"}},
+		{"ru", map[string]string{"1": "one", "3": "few", "5": "many", "11": "many", "21": "one", "22": "few", "1.5": "other"}},
+		{"pl", map[string]string{"1": "one", "3": "few", "5": "many", "12": "many", "22": "few", "1.5": "other"}},
+		{"ar", map[string]string{"0": "zero", "1": "one", "2": "two", "3": "few", "11": "many", "100": "other", "3.5": "other"}},
+		{"he", map[string]string{"1": "one", "2": "two", "0.5": "one", "3": "other"}},
+		{"ja", map[string]string{"1": "other"}},
 	}
+	names := map[uint8]string{0: "zero", 1: "one", 2: "two", 3: "few", 4: "many", 5: "other"}
 
 	for _, tc := range cases {
-		t.Run(tc.locale, func(t *testing.T) {
-			rules := cldr.RulesForLocale(tc.locale)
-			if len(rules) != tc.wantCount {
-				t.Fatalf("RulesForLocale(%q) count = %d, want %d", tc.locale, len(rules), tc.wantCount)
+		rules, err := cldr.RulesForLocale(tc.locale)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.locale, err)
+		}
+		for num, want := range tc.want {
+			ops, ok := cldr.OperandsFromString(num)
+			if !ok {
+				t.Fatalf("bad number %q", num)
 			}
+			if got := names[cldr.Category(rules, ops)]; got != want {
+				t.Errorf("%s %s: category %s, want %s", tc.locale, num, got, want)
+			}
+		}
+	}
+}
 
-			encoded := cldr.EncodeBytecode(tc.locale)
-			if len(encoded)%8 != 0 {
-				t.Fatalf("EncodeBytecode(%q) len = %d, not 8-byte aligned", tc.locale, len(encoded))
-			}
-			if len(encoded) != len(rules)*8 {
-				t.Fatalf("EncodeBytecode(%q) len = %d, want %d", tc.locale, len(encoded), len(rules)*8)
-			}
+func TestEncodeLayout(t *testing.T) {
+	rules, err := cldr.RulesForLocale("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bc := cldr.Encode(rules)
+	// CATEGORY(one), IN(i, 1..1), IN(v, 0..0)
+	if len(bc) != 3*cldr.InstructionSize {
+		t.Fatalf("len = %d, want %d", len(bc), 3*cldr.InstructionSize)
+	}
+	if bc[0] != cldr.OpCategory || bc[1] != cldr.CategoryOne {
+		t.Errorf("first instruction = %v", bc[:16])
+	}
+	if bc[16] != cldr.OpIn || bc[17] != cldr.OperandI || bc[24] != 1 || bc[28] != 1 {
+		t.Errorf("second instruction = %v", bc[16:32])
+	}
 
-			if tc.wantFirst != nil {
-				gotFirst := cldr.Instruction{
-					RuleType: encoded[0],
-					Operand:  encoded[1],
-					Modulus:  binary.LittleEndian.Uint16(encoded[2:4]),
-					RangeMin: binary.LittleEndian.Uint16(encoded[4:6]),
-					RangeMax: binary.LittleEndian.Uint16(encoded[6:8]),
-				}
-				if gotFirst != *tc.wantFirst {
-					t.Errorf("first decoded instruction = %+v, want %+v", gotFirst, *tc.wantFirst)
-				}
-			}
+	empty, err := cldr.EncodeBytecode("ja")
+	if err != nil || len(empty) != 0 {
+		t.Errorf("ja bytecode = %v, %v; want empty", empty, err)
+	}
+}
 
-			for i, want := range rules {
-				offset := i * 8
-				got := cldr.Instruction{
-					RuleType: encoded[offset],
-					Operand:  encoded[offset+1],
-					Modulus:  binary.LittleEndian.Uint16(encoded[offset+2 : offset+4]),
-					RangeMin: binary.LittleEndian.Uint16(encoded[offset+4 : offset+6]),
-					RangeMax: binary.LittleEndian.Uint16(encoded[offset+6 : offset+8]),
-				}
-				if got != want {
-					t.Errorf("decoded instruction[%d] = %+v, want %+v", i, got, want)
-				}
-			}
-		})
+func TestParseRuleErrors(t *testing.T) {
+	for _, line := range []string{"one i = 1", "single: i = 1", "one: x = 1", "one: i % y = 1", "one: i = a"} {
+		if _, err := cldr.ParseRule(line); err == nil {
+			t.Errorf("ParseRule(%q) succeeded, want error", line)
+		}
 	}
 }

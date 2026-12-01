@@ -66,7 +66,7 @@ The `sMO` format replaces legacy MO files with an aligned, zero-copy binary stru
 
 1. **32-Byte Aligned Header (`VERB` Magic Bytes)**: All sub-tables, hash indices, and 64-bit values are strictly 8-byte aligned, preventing JavaScript `RangeError` on `BigUint64Array` and hardware traps on ARM64/Wasm.
 2. **Canonical Number Symbols**: Locale descriptors carry the exact grouping and decimal separator characters to eliminate SSR hydration mismatches across browsers and servers.
-3. **Canonical CLDR Modulo Bytecode**: Compact 8-byte instructions execute modulo arithmetic (`i % 10 in 2..4`) across cardinal and ordinal rules in less than 128 bytes per locale.
+3. **Canonical CLDR Plural Bytecode**: Compact 16-byte instructions, compiled from CLDR rules, execute modulo arithmetic (`i % 10 = 2..4`) through one generic evaluator in every runtime.
 4. **BiDi Isolation**: RTL locales (Arabic, Hebrew) automatically isolate dynamic parameters using Unicode `\u2068` (FSI) and `\u2069` (PDI).
 
 See **[data_model_and_format.md](data_model_and_format.md)** and **[ADR-002](../decisions/0002-smo-binary-format-decision-trees.md)** for binary layouts.
@@ -152,6 +152,6 @@ If a translation entry or locale is missing at runtime, Verba executes a determi
 
 ## 5. Isomorphism Guarantee
 
-1. **Embedded Canonical CLDR Bytecode**: Runtimes evaluate numbers against the exact same compiled CLDR modulo bytecode embedded in `sMO`, bypassing host `Intl` version differences.
+1. **Embedded Canonical CLDR Bytecode**: Runtimes evaluate numbers against the exact same compiled CLDR plural bytecode embedded in `sMO`, bypassing host `Intl` version differences.
 2. **Embedded Number Formatting Symbols**: Grouping and decimal separators are read from `sMO`, guaranteeing that `1 234,56` renders identically in Go SSR and React client hydration.
 3. **Cross-Runtime Test Suite**: The CI test runner asserts bit-for-bit UTF-8 string equality across Go, Python, and JavaScript for every test case.

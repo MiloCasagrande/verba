@@ -25,7 +25,7 @@ The problem statement and concept direction are outlined in [verba.md](docs/idea
   - Primary header is strictly **32 bytes** with magic signature `VERB` (`0x56 0x45 0x52 0x42`).
   - All multi-byte integers (`uint16`, `uint32`, `uint64`) are **Standard Little-Endian (LE)**.
   - All sub-tables, hash index arrays, and 64-bit integer values MUST align to **8-byte boundaries** (`offset % 8 === 0`).
-- **CLDR Modulo Bytecode**: Plural evaluation must use the compact 8-byte modulo bytecode (`[Type, Operand, Modulus, Min, Max]`) embedded in the `sMO` header. Never rely on host `Intl.PluralRules` directly for selection.
+- **CLDR Plural Bytecode**: Plural evaluation must run the per-locale plural bytecode (16-byte `[Op, Arg, Modulus, Min, Max]` instructions compiled from CLDR rules) through the generic evaluator. Runtimes contain no per-language rules and never rely on host `Intl.PluralRules`.
 - **Dual-Mode Envelope**:
   - Mode A (Standard Gettext Plurals): Simple 1D count strings use `msgid_plural` and `msgstr[N]`. Never emit `msgstr[0]` without `msgid_plural`.
   - Mode B (Multidimensional MF2): Complex rules use official Unicode LDML 45+ MF2 syntax (`.match $var`, `{{...}}`, `*`) inside `msgstr` flagged with `#, mf2-format`.
@@ -145,6 +145,7 @@ Key architectural decisions are recorded in `docs/decisions/` under the [ADR con
 - **[ADR-004: Isomorphic Zero-Parser Runtime and Canonical CLDR Rule Tables](docs/decisions/0004-isomorphic-runtime-canonical-cldr.md)**
 - **[ADR-005: Multi-Runtime Architecture and Zero-Copy API Boundaries](docs/decisions/0005-multi-runtime-architecture-and-zero-copy-apis.md)**
 - **[ADR-006: Over-The-Air (OTA) CDN Distribution via Off-Main-Thread Worker Loader](docs/decisions/0006-ota-cdn-distribution-worker-loader.md)**
+- **[ADR-007: sMO v2 with 32-Bit Offsets, Named Variables, and Generic Plural Bytecode](docs/decisions/0007-smo-v2-named-variables-and-plural-bytecode.md)**
 
 ### Specifications
 

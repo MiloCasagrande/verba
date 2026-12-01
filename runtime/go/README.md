@@ -22,7 +22,7 @@
 
 - **Zero-Allocation Hot Path**: Static string lookups achieve strictly 0 heap allocations per operation (`0 allocs/op`) using pooled xxHash64 digests.
 - **Strict 8-Byte Alignment**: Validates `VERB` header signature and guarantees `offset % 8 == 0` for all internal sub-tables.
-- **Zero Runtime Parser**: Evaluates plural rules using embedded 8-byte CLDR modulo bytecode without runtime ICU or MF2 parsing.
+- **Zero Runtime Parser**: Evaluates plural rules using embedded CLDR plural bytecode without runtime ICU or MF2 parsing.
 - **BiDi Isolation**: Injects First Strong Isolate (`\u2068`) and Pop Directional Isolate (`\u2069`) marks for arguments interpolated into right-to-left locales.
 - **Concurrency**: `Catalog` instances are immutable and fully thread-safe for concurrent read access across goroutines.
 

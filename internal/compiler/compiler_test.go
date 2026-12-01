@@ -27,7 +27,7 @@ func TestCompileMinimalSMO(t *testing.T) {
 		},
 		{
 			MsgID:  "welcome_user",
-			MsgStr: "Welcome back, {0}!",
+			MsgStr: "Welcome back, {name}!",
 		},
 		{
 			MsgCtxt: "cart",
@@ -75,7 +75,7 @@ func TestCompileModeAPlurals(t *testing.T) {
 			MsgIDPlural: "items",
 			MsgStrPlural: map[int]string{
 				0: "You have 1 item in your cart.",
-				1: "You have {0} items in your cart.",
+				1: "You have {count} items in your cart.",
 			},
 		},
 	}

@@ -16,14 +16,12 @@ export type { ResolveOptions, LocaleEntry } from "./runtime.js";
 
 export {
   Category,
-  RuleType,
   Operand,
   parseOperands,
-  decodeInstruction,
-  matchInstruction,
+  evaluatePlural,
   evaluateCategory,
 } from "./cldr.js";
-export type { Instruction, CLDROperands } from "./cldr.js";
+export type { CLDROperands } from "./cldr.js";
 
 export { xxhash64, hashKey } from "./xxhash.js";
 

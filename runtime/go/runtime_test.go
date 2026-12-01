@@ -103,9 +103,9 @@ func TestHeaderValidationAndAlignment(t *testing.T) {
 
 	// 2. Unsupported Version
 	badVer := append([]byte(nil), validData...)
-	binary.LittleEndian.PutUint16(badVer[4:6], 2)
+	binary.LittleEndian.PutUint16(badVer[4:6], 1)
 	if _, err := verba.LoadBytes(badVer); err == nil {
-		t.Errorf("expected error for version 2, got nil")
+		t.Errorf("expected error for version 1, got nil")
 	}
 
 	// 3. Unaligned CLDR table offset
@@ -123,54 +123,72 @@ func TestHeaderValidationAndAlignment(t *testing.T) {
 	}
 }
 
+// inst encodes one 16-byte plural bytecode instruction.
+func inst(op, arg byte, mod, min, max uint32) []byte {
+	b := make([]byte, 16)
+	b[0], b[1] = op, arg
+	binary.LittleEndian.PutUint32(b[4:8], mod)
+	binary.LittleEndian.PutUint32(b[8:12], min)
+	binary.LittleEndian.PutUint32(b[12:16], max)
+	return b
+}
+
+func concat(parts ...[]byte) []byte {
+	var out []byte
+	for _, p := range parts {
+		out = append(out, p...)
+	}
+	return out
+}
+
 func TestCLDREvaluator(t *testing.T) {
-	// English rules (from minimal.smo bytecode):
-	// inst 0: i == 1
-	// inst 1: v == 0
-	bytecode := []byte{
-		0x01, 1, 0, 0, 1, 0, 1, 0, // RuleType Cardinal, Operand I, mod 0, min 1, max 1
-		0x01, 2, 0, 0, 0, 0, 0, 0, // RuleType Cardinal, Operand V, mod 0, min 0, max 0
-	}
+	const (
+		opCategory, opOr, opIn, opNotIn, opRange = 1, 2, 3, 4, 5
+		n, i, v                                  = 0, 1, 2
+	)
+	// en: one: i = 1 and v = 0
+	en := concat(inst(opCategory, verba.CategoryOne, 0, 0, 0), inst(opIn, i, 0, 1, 1), inst(opIn, v, 0, 0, 0))
+	// pl: one: i = 1 and v = 0; few: v = 0 and i % 10 = 2..4 and i % 100 != 12..14;
+	// many: v = 0 and i != 1 and i % 10 = 0..1 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 12..14
+	pl := concat(
+		inst(opCategory, verba.CategoryOne, 0, 0, 0), inst(opIn, i, 0, 1, 1), inst(opIn, v, 0, 0, 0),
+		inst(opCategory, verba.CategoryFew, 0, 0, 0), inst(opIn, v, 0, 0, 0), inst(opIn, i, 10, 2, 4), inst(opNotIn, i, 100, 12, 14),
+		inst(opCategory, verba.CategoryMany, 0, 0, 0), inst(opIn, v, 0, 0, 0), inst(opNotIn, i, 0, 1, 1), inst(opIn, i, 10, 0, 1),
+		inst(opOr, 0, 0, 0, 0), inst(opIn, v, 0, 0, 0), inst(opIn, i, 10, 5, 9),
+		inst(opOr, 0, 0, 0, 0), inst(opIn, v, 0, 0, 0), inst(opIn, i, 100, 12, 14),
+	)
+	// fr: one: i = 0,1 (two ranges in one relation)
+	fr := concat(inst(opCategory, verba.CategoryOne, 0, 0, 0), inst(opIn, i, 0, 0, 0), inst(opRange, i, 0, 1, 1))
+	// ar: few: n % 100 = 3..10
+	ar := concat(inst(opCategory, verba.CategoryFew, 0, 0, 0), inst(opIn, n, 100, 3, 10))
 
-	if cat := verba.EvaluateCategory("en_US", bytecode, 1); cat != verba.CategoryOne {
-		t.Errorf("expected CategoryOne for 1 in en_US, got %d", cat)
+	cases := []struct {
+		name string
+		bc   []byte
+		num  any
+		want uint8
+	}{
+		{"en 1", en, 1, verba.CategoryOne},
+		{"en 0", en, 0, verba.CategoryOther},
+		{"en 1.0", en, "1.0", verba.CategoryOther},
+		{"pl 1", pl, 1, verba.CategoryOne},
+		{"pl 2", pl, 2, verba.CategoryFew},
+		{"pl 5", pl, 5, verba.CategoryMany},
+		{"pl 12", pl, 12, verba.CategoryMany},
+		{"pl 22", pl, 22, verba.CategoryFew},
+		{"pl 1.5", pl, "1.5", verba.CategoryOther},
+		{"fr 0", fr, 0, verba.CategoryOne},
+		{"fr 2", fr, 2, verba.CategoryOther},
+		{"ar 103", ar, 103, verba.CategoryFew},
+		{"ar 3.5", ar, 3.5, verba.CategoryOther},
+		{"no rules", nil, 1, verba.CategoryOther},
+		{"not a number", en, "abc", verba.CategoryOther},
+		{"corrupt category", inst(opCategory, 9, 0, 0, 0), 1, verba.CategoryOther},
 	}
-	if cat := verba.EvaluateCategory("en_US", bytecode, 0); cat != verba.CategoryOther {
-		t.Errorf("expected CategoryOther for 0 in en_US, got %d", cat)
-	}
-	if cat := verba.EvaluateCategory("en_US", bytecode, 2); cat != verba.CategoryOther {
-		t.Errorf("expected CategoryOther for 2 in en_US, got %d", cat)
-	}
-	if cat := verba.EvaluateCategory("en_US", bytecode, 1.0); cat != verba.CategoryOne {
-		t.Errorf("expected CategoryOne for 1.0 in en_US, got %d", cat)
-	}
-
-	// Polish tests
-	if cat := verba.EvaluateCategory("pl", bytecode, 1); cat != verba.CategoryOne {
-		t.Errorf("expected CategoryOne for 1 in pl, got %d", cat)
-	}
-	if cat := verba.EvaluateCategory("pl", bytecode, 2); cat != verba.CategoryFew {
-		t.Errorf("expected CategoryFew for 2 in pl, got %d", cat)
-	}
-	if cat := verba.EvaluateCategory("pl", bytecode, 5); cat != verba.CategoryMany {
-		t.Errorf("expected CategoryMany for 5 in pl, got %d", cat)
-	}
-
-	// Arabic tests
-	if cat := verba.EvaluateCategory("ar", bytecode, 0); cat != verba.CategoryZero {
-		t.Errorf("expected CategoryZero for 0 in ar, got %d", cat)
-	}
-	if cat := verba.EvaluateCategory("ar", bytecode, 1); cat != verba.CategoryOne {
-		t.Errorf("expected CategoryOne for 1 in ar, got %d", cat)
-	}
-	if cat := verba.EvaluateCategory("ar", bytecode, 2); cat != verba.CategoryTwo {
-		t.Errorf("expected CategoryTwo for 2 in ar, got %d", cat)
-	}
-	if cat := verba.EvaluateCategory("ar", bytecode, 5); cat != verba.CategoryFew {
-		t.Errorf("expected CategoryFew for 5 in ar, got %d", cat)
-	}
-	if cat := verba.EvaluateCategory("ar", bytecode, 50); cat != verba.CategoryMany {
-		t.Errorf("expected CategoryMany for 50 in ar, got %d", cat)
+	for _, tc := range cases {
+		if got := verba.EvaluateCategory(tc.bc, tc.num); got != tc.want {
+			t.Errorf("%s: category %d, want %d", tc.name, got, tc.want)
+		}
 	}
 }
 
@@ -206,8 +224,8 @@ func TestCorruptedEntryAndStringOffsets(t *testing.T) {
 	}
 
 	locDirOff := binary.LittleEndian.Uint64(validData[24:32])
-	msgCount := binary.LittleEndian.Uint32(validData[locDirOff+10 : locDirOff+14])
-	idxOff := binary.LittleEndian.Uint64(validData[locDirOff+16 : locDirOff+24])
+	msgCount := binary.LittleEndian.Uint32(validData[locDirOff+20 : locDirOff+24])
+	idxOff := binary.LittleEndian.Uint64(validData[locDirOff+24 : locDirOff+32])
 
 	var staticEntryOff uint32
 	var firstIdxPos uint64 = idxOff
@@ -222,9 +240,12 @@ func TestCorruptedEntryAndStringOffsets(t *testing.T) {
 		t.Fatal("no static entry found in minimal.smo")
 	}
 
-	// 1. Out-of-bounds static str_offset (0xFFF0) must not panic in Lookup or T
+	// Static variant: [count u16][pad u16][type u8][pad 3][str_offset u32][str_len u32]
+	strOffPos, strLenPos := staticEntryOff+8, staticEntryOff+12
+
+	// 1. Out-of-bounds static str_offset must not panic in Lookup or T
 	badStrData := append([]byte(nil), validData...)
-	binary.LittleEndian.PutUint16(badStrData[staticEntryOff+3:staticEntryOff+5], 0xFFF0)
+	binary.LittleEndian.PutUint32(badStrData[strOffPos:strOffPos+4], 0xFFFFFFF0)
 	cat, err := verba.LoadBytes(badStrData)
 	if err != nil {
 		t.Fatalf("LoadBytes failed unexpectedly on bad str_offset: %v", err)
@@ -252,8 +273,8 @@ func TestCorruptedEntryAndStringOffsets(t *testing.T) {
 
 	// 4. Partial string-pool overrun (str_offset < len, str_offset + str_len > len)
 	partialStrData := append([]byte(nil), validData...)
-	binary.LittleEndian.PutUint16(partialStrData[staticEntryOff+3:staticEntryOff+5], uint16(len(partialStrData)-2))
-	binary.LittleEndian.PutUint16(partialStrData[staticEntryOff+5:staticEntryOff+7], 10)
+	binary.LittleEndian.PutUint32(partialStrData[strOffPos:strOffPos+4], uint32(len(partialStrData)-2))
+	binary.LittleEndian.PutUint32(partialStrData[strLenPos:strLenPos+4], 10)
 	catPartial, err := verba.LoadBytes(partialStrData)
 	if err != nil {
 		t.Fatalf("LoadBytes failed on partial string overrun: %v", err)
@@ -262,7 +283,7 @@ func TestCorruptedEntryAndStringOffsets(t *testing.T) {
 		t.Errorf("Lookup should return ok=false on partial string overrun")
 	}
 
-	// 5. Truncated EntryTypeDynamic (entry_offset = len - 8, 8-byte aligned but < 12 bytes)
+	// 5. Truncated EntryTypeDynamic (entry_offset = len - 8, 8-byte aligned but shorter than a jump matrix)
 	truncDynData := append([]byte(nil), validData...)
 	binary.LittleEndian.PutUint32(truncDynData[firstIdxPos+8:firstIdxPos+12], uint32(len(truncDynData)-8))
 	truncDynData[firstIdxPos+12] = verba.EntryTypeDynamic
@@ -278,9 +299,9 @@ func TestCyclicFallbackAndMultiCatalogRuntime(t *testing.T) {
 		t.Fatalf("failed to read minimal.smo: %v", err)
 	}
 
-	// 1. Mutate fallback_idx of locale 0 (bytes 56..58) from 0xFFFF to 0x0000 (self-loop 0 -> 0)
+	// 1. Mutate fallback_idx of locale 0 (bytes 48..50) from 0xFFFF to 0x0000 (self-loop 0 -> 0)
 	cyclicData := append([]byte(nil), validData...)
-	binary.LittleEndian.PutUint16(cyclicData[56:58], 0x0000)
+	binary.LittleEndian.PutUint16(cyclicData[48:50], 0x0000)
 
 	cat, err := verba.LoadBytes(cyclicData)
 	if err != nil {
@@ -300,7 +321,7 @@ func TestCyclicFallbackAndMultiCatalogRuntime(t *testing.T) {
 		t.Fatalf("failed to read bidi.smo: %v", err)
 	}
 	bidiData := append([]byte(nil), bidiRaw...)
-	copy(bidiData[48:56], "ar\x00\x00\x00\x00\x00\x00")
+	copy(bidiData[32:48], "ar\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00")
 
 	rt := verba.NewRuntime()
 	if _, err := rt.LoadBytes(validData); err != nil {
@@ -327,14 +348,14 @@ func twoLocaleFixture(t *testing.T) (data []byte, childEntryPos int) {
 		t.Fatalf("failed to read minimal.smo: %v", err)
 	}
 	locDirOff := binary.LittleEndian.Uint64(orig[24:32])
-	data = make([]byte, len(orig)+48)
+	data = make([]byte, len(orig)+80)
 	copy(data, orig)
 	binary.LittleEndian.PutUint16(data[8:10], 2)
 	binary.LittleEndian.PutUint64(data[24:32], uint64(len(orig)))
 	childEntryPos = len(orig)
 	copy(data[childEntryPos:], "en_GB")
-	binary.LittleEndian.PutUint16(data[childEntryPos+8:childEntryPos+10], 1) // parent = locale 1
-	copy(data[childEntryPos+24:childEntryPos+48], orig[locDirOff:locDirOff+24])
+	binary.LittleEndian.PutUint16(data[childEntryPos+16:childEntryPos+18], 1) // parent = locale 1
+	copy(data[childEntryPos+40:childEntryPos+80], orig[locDirOff:locDirOff+40])
 	return data, childEntryPos
 }
 
@@ -361,7 +382,7 @@ func TestParentLocaleInheritanceAndBoundedChains(t *testing.T) {
 
 	// Two-node cycle 0 -> 1 -> 0 must terminate.
 	cyc := append([]byte(nil), data...)
-	binary.LittleEndian.PutUint16(cyc[childPos+24+8:childPos+24+10], 0)
+	binary.LittleEndian.PutUint16(cyc[childPos+40+16:childPos+40+18], 0)
 	cycCat, err := verba.LoadBytes(cyc)
 	if err != nil {
 		t.Fatalf("LoadBytes failed on 2-node cycle: %v", err)
@@ -375,7 +396,7 @@ func TestParentLocaleInheritanceAndBoundedChains(t *testing.T) {
 
 	// Out-of-range parent index must terminate.
 	oor := append([]byte(nil), data...)
-	binary.LittleEndian.PutUint16(oor[childPos+8:childPos+10], 0xFFFE)
+	binary.LittleEndian.PutUint16(oor[childPos+16:childPos+18], 0xFFFE)
 	oorCat, err := verba.LoadBytes(oor)
 	if err != nil {
 		t.Fatalf("LoadBytes failed on out-of-range parent: %v", err)
@@ -393,8 +414,8 @@ func TestRuntimeFallsBackToPrimaryAndInterpolatesFallback(t *testing.T) {
 	// Secondary catalog "xx" with zero messages: every key must fall through to primary.
 	locDirOff := binary.LittleEndian.Uint64(orig[24:32])
 	empty := append([]byte(nil), orig...)
-	copy(empty[locDirOff:locDirOff+8], "xx\x00\x00\x00\x00\x00\x00")
-	binary.LittleEndian.PutUint32(empty[locDirOff+10:locDirOff+14], 0)
+	copy(empty[locDirOff:locDirOff+16], "xx\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00")
+	binary.LittleEndian.PutUint32(empty[locDirOff+20:locDirOff+24], 0)
 
 	rt := verba.NewRuntime()
 	if _, err := rt.LoadBytes(orig); err != nil {

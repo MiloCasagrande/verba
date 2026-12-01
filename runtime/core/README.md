@@ -21,7 +21,7 @@
 
 - **Zero Runtime Parser**: Operates directly on mapped binary memory without runtime ICU or MF2 parsing dependencies.
 - **Strict 8-Byte Alignment**: Validates `VERB` magic signature and enforces `offset % 8 == 0` for all internal table pointers.
-- **CLDR Modulo Bytecode**: Plural evaluation executes directly from the 8-byte bytecode instructions embedded in the `sMO` header.
+- **CLDR Modulo Bytecode**: Plural evaluation runs the per-locale 16-byte bytecode instructions embedded in the `sMO` file.
 - **Bit-for-Bit Hash Parity**: xxHash64 composite key hashing matches Go, Rust, JS, and Python implementations bit-for-bit.
 - **BiDi Isolation**: Injects First Strong Isolate (`\u2068`) and Pop Directional Isolate (`\u2069`) wrapping for dynamic arguments in RTL locales.
 
@@ -41,7 +41,7 @@
 
 - **Zero Runtime Parser**: Operates directly on mapped binary memory with zero runtime ICU, MF2 parser, or CLDR dependencies.
 - **Strict 8-Byte Alignment**: Validates that all sub-tables and index entries maintain `offset % 8 == 0` for safe execution across ARM64, x86-64, and WebAssembly.
-- **Embedded CLDR Modulo Bytecode**: Evaluates plural rules using compact 8-byte bytecode instructions (`[RuleType, Operand, Modulus, RangeMin, RangeMax]`).
+- **Embedded CLDR Modulo Bytecode**: Evaluates plural rules with a generic interpreter over 16-byte bytecode instructions (`[Op, Arg, Modulus, Min, Max]`).
 - **Bit-for-Bit xxHash64**: Computes composite hashes (`msgctxt + "\0" + msgid`) identical to Go, JavaScript, and Python runtimes.
 - **BiDi Isolation**: Supports automatic Unicode First Strong Isolate (`\u2068`) and Pop Directional Isolate (`\u2069`) wrapping for right-to-left scripts.
 - **Thread-Local Ergonomics**: `verba_resolve` provides instant thread-local string resolution without requiring manual string allocation or cleanup.

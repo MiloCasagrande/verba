@@ -92,7 +92,7 @@ fn test_malformed_smo() {
     ));
 
     // 2. Invalid magic
-    let bad_magic = [b'B', b'A', b'D', b'!', 1, 0, 0, 0, 1, 0, 0, 0, 32, 0, 0, 0];
+    let bad_magic = [b'B', b'A', b'D', b'!', 2, 0, 0, 0, 1, 0, 0, 0, 32, 0, 0, 0];
     assert!(matches!(
         Catalog::from_bytes(&bad_magic),
         Err(VerbaError::CorruptedBinary(_))
@@ -101,7 +101,7 @@ fn test_malformed_smo() {
     // 3. Unaligned CLDR table offset
     let mut unaligned = vec![0u8; 48];
     unaligned[0..4].copy_from_slice(b"VERB");
-    unaligned[4..6].copy_from_slice(&1u16.to_le_bytes()); // version 1
+    unaligned[4..6].copy_from_slice(&2u16.to_le_bytes()); // version 2
     unaligned[6..8].copy_from_slice(&0u16.to_le_bytes()); // flags
     unaligned[8..10].copy_from_slice(&1u16.to_le_bytes()); // 1 locale
     unaligned[12..16].copy_from_slice(&32u32.to_le_bytes()); // header size 32
@@ -124,8 +124,8 @@ fn test_corrupted_offsets_do_not_panic() {
     let valid_bytes = fs::read(repo_root.join("testdata/fixtures/minimal.smo")).unwrap();
 
     let loc_dir_off = u64::from_le_bytes(valid_bytes[24..32].try_into().unwrap()) as usize;
-    let msg_count = u32::from_le_bytes(valid_bytes[loc_dir_off + 10..loc_dir_off + 14].try_into().unwrap()) as usize;
-    let idx_off = u64::from_le_bytes(valid_bytes[loc_dir_off + 16..loc_dir_off + 24].try_into().unwrap()) as usize;
+    let msg_count = u32::from_le_bytes(valid_bytes[loc_dir_off + 20..loc_dir_off + 24].try_into().unwrap()) as usize;
+    let idx_off = u64::from_le_bytes(valid_bytes[loc_dir_off + 24..loc_dir_off + 32].try_into().unwrap()) as usize;
 
     let mut static_entry_off = None;
     for m in 0..msg_count {
@@ -139,12 +139,15 @@ fn test_corrupted_offsets_do_not_panic() {
     }
     let static_entry_off = static_entry_off.expect("static entry in minimal.smo");
 
-    // 1. Out-of-bounds static str_offset (0xFFF0) must not panic
+    // Static variant: [count u16][pad u16][type u8][pad 3][str_offset u32][str_len u32]
+    let (str_off_pos, str_len_pos) = (static_entry_off + 8, static_entry_off + 12);
+
+    // 1. Out-of-bounds static str_offset must not panic
     let mut bad_str = valid_bytes.clone();
-    bad_str[static_entry_off + 3..static_entry_off + 5].copy_from_slice(&0xFFF0u16.to_le_bytes());
+    bad_str[str_off_pos..str_off_pos + 4].copy_from_slice(&0xFFFF_FFF0u32.to_le_bytes());
     let cat = Catalog::from_bytes(&bad_str).unwrap();
     assert_eq!(cat.lookup(None, "hello_world"), None);
-    assert_eq!(cat.resolve("hello_world", None, None), "hello_world");
+    assert_eq!(cat.resolve("hello_world", None, None), ""); // the corrupted segment is skipped, as in Go and C
 
     // 2. Entry offset at EOF (8-byte aligned, truncated) must be rejected
     let mut eof_entry = valid_bytes.clone();
@@ -165,15 +168,15 @@ fn test_corrupted_offsets_do_not_panic() {
 
     // 4. Partial string-pool overrun (str_offset < len, str_offset + str_len > len)
     let mut partial_str = valid_bytes.clone();
-    let near_eof = (partial_str.len() - 2) as u16;
-    partial_str[static_entry_off + 3..static_entry_off + 5].copy_from_slice(&near_eof.to_le_bytes());
-    partial_str[static_entry_off + 5..static_entry_off + 7].copy_from_slice(&10u16.to_le_bytes());
+    let near_eof = (partial_str.len() - 2) as u32;
+    partial_str[str_off_pos..str_off_pos + 4].copy_from_slice(&near_eof.to_le_bytes());
+    partial_str[str_len_pos..str_len_pos + 4].copy_from_slice(&10u32.to_le_bytes());
     let cat_partial = Catalog::from_bytes(&partial_str).unwrap();
     assert_eq!(cat_partial.lookup(None, "hello_world"), None);
 
     // 5. Huge message_count (0x1000_0000) must be rejected without 32-bit usize overflow
     let mut huge_cnt = valid_bytes.clone();
-    huge_cnt[loc_dir_off + 10..loc_dir_off + 14].copy_from_slice(&0x1000_0000u32.to_le_bytes());
+    huge_cnt[loc_dir_off + 20..loc_dir_off + 24].copy_from_slice(&0x1000_0000u32.to_le_bytes());
     assert!(matches!(
         Catalog::from_bytes(&huge_cnt),
         Err(VerbaError::CorruptedBinary(_))
@@ -191,7 +194,7 @@ fn test_cyclic_fallback_and_parent_inheritance() {
 
     // 1. Cyclic fallback_idx (0 -> 0) must terminate immediately
     let mut cyclic = valid_bytes.clone();
-    cyclic[56..58].copy_from_slice(&0x0000u16.to_le_bytes());
+    cyclic[48..50].copy_from_slice(&0x0000u16.to_le_bytes());
     let cat = Catalog::from_bytes(&cyclic).unwrap();
     assert_eq!(cat.resolve("missing_key", None, None), "missing_key");
     assert_eq!(cat.lookup(None, "missing_key"), None);
@@ -199,13 +202,13 @@ fn test_cyclic_fallback_and_parent_inheritance() {
     // 2. Parent locale inheritance: locale 0 (0 msgs, fallback_idx=1) -> locale 1
     let orig_len = valid_bytes.len();
     let loc_dir_off = u64::from_le_bytes(valid_bytes[24..32].try_into().unwrap()) as usize;
-    let mut two_loc = vec![0u8; orig_len + 48];
+    let mut two_loc = vec![0u8; orig_len + 80];
     two_loc[..orig_len].copy_from_slice(&valid_bytes);
     two_loc[8..10].copy_from_slice(&2u16.to_le_bytes());
     two_loc[24..32].copy_from_slice(&(orig_len as u64).to_le_bytes());
-    two_loc[orig_len..orig_len + 8].copy_from_slice(b"en_GB\0\0\0");
-    two_loc[orig_len + 8..orig_len + 10].copy_from_slice(&1u16.to_le_bytes());
-    two_loc[orig_len + 24..orig_len + 48].copy_from_slice(&valid_bytes[loc_dir_off..loc_dir_off + 24]);
+    two_loc[orig_len..orig_len + 5].copy_from_slice(b"en_GB");
+    two_loc[orig_len + 16..orig_len + 18].copy_from_slice(&1u16.to_le_bytes());
+    two_loc[orig_len + 40..orig_len + 80].copy_from_slice(&valid_bytes[loc_dir_off..loc_dir_off + 40]);
 
     let inh_cat = Catalog::from_bytes(&two_loc).unwrap();
     assert_eq!(inh_cat.lookup(None, "hello_world"), Some("Hello, World!"));

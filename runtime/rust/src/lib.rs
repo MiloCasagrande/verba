@@ -14,10 +14,24 @@ use std::fmt;
 use std::fs;
 use std::path::Path;
 
-use cldr::{evaluate_category, CLDROperands};
+use cldr::{evaluate_category, CLDROperands, Category};
 use xxhash::hash_key;
 
 pub const SMO_MAGIC: &[u8; 4] = b"VERB";
+pub const SMO_VERSION: u16 = 2;
+
+const HEADER_SIZE: usize = 32;
+const LOCALE_ENTRY_SIZE: usize = 40;
+const LOCALE_ID_SIZE: usize = 16;
+const INDEX_ENTRY_SIZE: usize = 16;
+const VARIANT_HEADER_SIZE: usize = 4;
+const SEGMENT_SIZE: usize = 12;
+const MATRIX_HEADER_SIZE: usize = 40;
+const EXACT_ENTRY_SIZE: usize = 16;
+const NO_FALLBACK: u16 = 0xFFFF;
+
+const SEG_LITERAL: u8 = 0x00;
+const SEG_VARIABLE: u8 = 0x01;
 
 pub const ENTRY_TYPE_STATIC: u8 = 0x00;
 pub const ENTRY_TYPE_PARAMETERIZED: u8 = 0x01;
@@ -79,6 +93,8 @@ pub struct LocaleEntry {
     pub fallback_idx: u16,
     pub message_count: u32,
     pub index_table_offset: u64,
+    pub plural_offset: u32,
+    pub plural_size: u32,
     pub is_rtl: bool,
 }
 
@@ -87,9 +103,24 @@ pub struct LocaleEntry {
 pub struct Catalog<'a> {
     data: &'a [u8],
     flags: u16,
-    cldr_table_offset: u64,
-    cldr_table_size: usize,
     locales: Vec<LocaleEntry>,
+}
+
+fn read_u16(data: &[u8], pos: usize) -> u16 {
+    u16::from_le_bytes([data[pos], data[pos + 1]])
+}
+
+fn read_u32(data: &[u8], pos: usize) -> u32 {
+    u32::from_le_bytes(data[pos..pos + 4].try_into().unwrap())
+}
+
+fn read_u64(data: &[u8], pos: usize) -> u64 {
+    u64::from_le_bytes(data[pos..pos + 8].try_into().unwrap())
+}
+
+/// Whether `[offset, offset + len)` lies within a buffer of `size` bytes.
+fn in_bounds(offset: u64, len: u64, size: usize) -> bool {
+    offset.checked_add(len).map_or(false, |end| end <= size as u64)
 }
 
 /// Arguments map for dynamic message interpolation.
@@ -108,125 +139,88 @@ impl<'a> Catalog<'a> {
             return Err(VerbaError::InvalidHeader);
         }
 
-        let version = u16::from_le_bytes(data[4..6].try_into().unwrap());
-        if version != 1 {
+        let version = read_u16(data, 4);
+        if version != SMO_VERSION {
             return Err(VerbaError::UnsupportedVersion(version));
         }
 
-        let flags = u16::from_le_bytes(data[6..8].try_into().unwrap());
-        let locale_count = u16::from_le_bytes(data[8..10].try_into().unwrap());
+        let flags = read_u16(data, 6);
+        let locale_count = read_u16(data, 8) as usize;
         if locale_count == 0 {
             return Err(VerbaError::NoLocales);
         }
 
-        let header_size = u32::from_le_bytes(data[12..16].try_into().unwrap());
-        if header_size != 32 {
+        if read_u32(data, 12) as usize != HEADER_SIZE {
             return Err(VerbaError::CorruptedBinary("header size must be 32"));
         }
 
-        let cldr_offset = u64::from_le_bytes(data[16..24].try_into().unwrap());
-        if cldr_offset % 8 != 0 || cldr_offset > file_size as u64 {
-            return Err(VerbaError::UnalignedTable("CLDR table", cldr_offset));
+        let plural_section = read_u64(data, 16);
+        if plural_section % 8 != 0 || plural_section > file_size as u64 {
+            return Err(VerbaError::UnalignedTable("plural table", plural_section));
         }
 
-        let locale_dir_offset = u64::from_le_bytes(data[24..32].try_into().unwrap());
+        let locale_dir_offset = read_u64(data, 24);
         if locale_dir_offset % 8 != 0 || locale_dir_offset > file_size as u64 {
-            return Err(VerbaError::UnalignedTable(
-                "locale directory",
-                locale_dir_offset,
-            ));
+            return Err(VerbaError::UnalignedTable("locale directory", locale_dir_offset));
+        }
+        if !in_bounds(locale_dir_offset, (locale_count * LOCALE_ENTRY_SIZE) as u64, file_size) {
+            return Err(VerbaError::CorruptedBinary("locale directory out of bounds"));
         }
 
-        let cldr_size = if locale_dir_offset >= cldr_offset {
-            (locale_dir_offset - cldr_offset) as usize
-        } else {
-            0
-        };
+        let mut locales = Vec::with_capacity(locale_count);
 
-        // 2. Locale Directory Validation
-        let loc_entry_size = 24u64;
-        let loc_dir_size = (locale_count as u64) * loc_entry_size;
-        if locale_dir_offset
-            .checked_add(loc_dir_size)
-            .map_or(true, |end| end > file_size as u64)
-        {
-            return Err(VerbaError::CorruptedBinary(
-                "locale directory out of bounds",
-            ));
-        }
-
-        let mut locales = Vec::with_capacity(locale_count as usize);
-
-        for i in 0..locale_count as usize {
-            let pos = locale_dir_offset as usize + i * (loc_entry_size as usize);
-            let raw_id = &data[pos..pos + 8];
-            let id = String::from_utf8_lossy(raw_id)
+        for i in 0..locale_count {
+            let pos = locale_dir_offset as usize + i * LOCALE_ENTRY_SIZE;
+            let id = String::from_utf8_lossy(&data[pos..pos + LOCALE_ID_SIZE])
                 .trim_end_matches('\0')
                 .to_string();
+            let loc = LocaleEntry {
+                is_rtl: is_rtl_locale(&id),
+                id,
+                fallback_idx: read_u16(data, pos + 16),
+                message_count: read_u32(data, pos + 20),
+                index_table_offset: read_u64(data, pos + 24),
+                plural_offset: read_u32(data, pos + 32),
+                plural_size: read_u32(data, pos + 36),
+            };
 
-            let fallback_idx = u16::from_le_bytes(data[pos + 8..pos + 10].try_into().unwrap());
-            let message_count = u32::from_le_bytes(data[pos + 10..pos + 14].try_into().unwrap());
-            let index_table_offset =
-                u64::from_le_bytes(data[pos + 16..pos + 24].try_into().unwrap());
-
-            if index_table_offset % 8 != 0 || index_table_offset > file_size as u64 {
-                return Err(VerbaError::UnalignedTable(
-                    "index table",
-                    index_table_offset,
-                ));
+            if loc.index_table_offset % 8 != 0 {
+                return Err(VerbaError::UnalignedTable("index table", loc.index_table_offset));
             }
-
-            let index_table_size = (message_count as u64) * 16;
-            if index_table_offset
-                .checked_add(index_table_size)
-                .map_or(true, |end| end > file_size as u64)
-            {
+            let index_size = loc.message_count as u64 * INDEX_ENTRY_SIZE as u64;
+            if !in_bounds(loc.index_table_offset, index_size, file_size) {
                 return Err(VerbaError::CorruptedBinary("index table out of bounds"));
             }
+            if loc.plural_offset % 8 != 0
+                || loc.plural_size as usize % cldr::INSTRUCTION_SIZE != 0
+                || !in_bounds(loc.plural_offset as u64, loc.plural_size as u64, file_size)
+            {
+                return Err(VerbaError::CorruptedBinary("plural table out of bounds"));
+            }
 
-            // Verify alignment and bounds of all entries in index table
-            for m in 0..message_count as usize {
-                let msg_pos = index_table_offset as usize + m * 16;
-                let entry_offset =
-                    u32::from_le_bytes(data[msg_pos + 8..msg_pos + 12].try_into().unwrap());
-                if entry_offset % 8 != 0 || (entry_offset as usize) > file_size {
-                    return Err(VerbaError::UnalignedTable(
-                        "entry descriptor",
-                        entry_offset as u64,
-                    ));
+            // Verify alignment, type, and minimum size of every indexed entry
+            for m in 0..loc.message_count as usize {
+                let msg_pos = loc.index_table_offset as usize + m * INDEX_ENTRY_SIZE;
+                let entry_offset = read_u32(data, msg_pos + 8) as u64;
+                if entry_offset % 8 != 0 {
+                    return Err(VerbaError::UnalignedTable("entry descriptor", entry_offset));
                 }
-                let entry_type = data[msg_pos + 12];
-                let min_size = match entry_type {
-                    ENTRY_TYPE_STATIC => 7usize,
-                    ENTRY_TYPE_PARAMETERIZED => 2usize,
-                    ENTRY_TYPE_DYNAMIC => 12usize,
-                    _ => {
-                        return Err(VerbaError::CorruptedBinary("unknown entry type"));
-                    }
+                let min_size = match data[msg_pos + 12] {
+                    ENTRY_TYPE_STATIC | ENTRY_TYPE_PARAMETERIZED => VARIANT_HEADER_SIZE,
+                    ENTRY_TYPE_DYNAMIC => MATRIX_HEADER_SIZE,
+                    _ => return Err(VerbaError::CorruptedBinary("unknown entry type")),
                 };
-                if (entry_offset as usize)
-                    .checked_add(min_size)
-                    .map_or(true, |end| end > file_size)
-                {
+                if !in_bounds(entry_offset, min_size as u64, file_size) {
                     return Err(VerbaError::CorruptedBinary("entry offset out of bounds"));
                 }
             }
 
-            let is_rtl = is_rtl_locale(&id);
-            locales.push(LocaleEntry {
-                id,
-                fallback_idx,
-                message_count,
-                index_table_offset,
-                is_rtl,
-            });
+            locales.push(loc);
         }
 
         Ok(Self {
             data,
             flags,
-            cldr_table_offset: cldr_offset,
-            cldr_table_size: cldr_size,
             locales,
         })
     }
@@ -251,7 +245,7 @@ impl<'a> Catalog<'a> {
                 break;
             }
             let next_idx = loc.fallback_idx as usize;
-            if loc.fallback_idx == 0xFFFF || next_idx >= self.locales.len() || next_idx == current_idx {
+            if loc.fallback_idx == NO_FALLBACK || next_idx >= self.locales.len() || next_idx == current_idx {
                 break;
             }
             current_idx = next_idx;
@@ -262,29 +256,29 @@ impl<'a> Catalog<'a> {
         if entry_type != ENTRY_TYPE_STATIC {
             return None;
         }
+        self.static_str(entry_offset)
+    }
 
-        if entry_offset
-            .checked_add(7)
-            .map_or(true, |end| end > self.data.len())
-        {
+    /// Returns a static variant's text in place: no segments or one literal.
+    fn static_str(&self, var_offset: usize) -> Option<&'a str> {
+        let data = self.data;
+        if !in_bounds(var_offset as u64, VARIANT_HEADER_SIZE as u64, data.len()) {
             return None;
         }
-
-        let str_offset = u16::from_le_bytes(
-            self.data[entry_offset + 3..entry_offset + 5]
-                .try_into()
-                .unwrap(),
-        ) as usize;
-        let str_len = u16::from_le_bytes(
-            self.data[entry_offset + 5..entry_offset + 7]
-                .try_into()
-                .unwrap(),
-        ) as usize;
-
-        if str_offset + str_len <= self.data.len() {
-            std::str::from_utf8(&self.data[str_offset..str_offset + str_len]).ok()
-        } else {
-            None
+        match read_u16(data, var_offset) {
+            0 => Some(""),
+            1 => {
+                let pos = var_offset + VARIANT_HEADER_SIZE;
+                if !in_bounds(pos as u64, SEGMENT_SIZE as u64, data.len()) || data[pos] != SEG_LITERAL {
+                    return None;
+                }
+                let (off, len) = (read_u32(data, pos + 4) as u64, read_u32(data, pos + 8) as u64);
+                if !in_bounds(off, len, data.len()) {
+                    return None;
+                }
+                std::str::from_utf8(&data[off as usize..(off + len) as usize]).ok()
+            }
+            _ => None,
         }
     }
 
@@ -316,7 +310,7 @@ impl<'a> Catalog<'a> {
                 break;
             }
             let next_idx = cand.fallback_idx as usize;
-            if cand.fallback_idx == 0xFFFF
+            if cand.fallback_idx == NO_FALLBACK
                 || next_idx >= self.locales.len()
                 || next_idx == current_idx
             {
@@ -332,70 +326,57 @@ impl<'a> Catalog<'a> {
         let is_rtl = loc.is_rtl || (self.flags & FLAG_BIDI_AUTO != 0);
 
         match entry_type {
-            ENTRY_TYPE_STATIC => {
-                if entry_offset
-                    .checked_add(7)
-                    .map_or(true, |end| end > self.data.len())
-                {
-                    return Cow::Borrowed(msgid);
-                }
-                let str_offset = u16::from_le_bytes(
-                    self.data[entry_offset + 3..entry_offset + 5]
-                        .try_into()
-                        .unwrap(),
-                ) as usize;
-                let str_len = u16::from_le_bytes(
-                    self.data[entry_offset + 5..entry_offset + 7]
-                        .try_into()
-                        .unwrap(),
-                ) as usize;
-                if str_offset + str_len <= self.data.len() {
-                    if let Ok(s) = std::str::from_utf8(&self.data[str_offset..str_offset + str_len])
-                    {
-                        return Cow::Borrowed(s);
-                    }
-                }
-                Cow::Borrowed(msgid)
-            }
+            ENTRY_TYPE_STATIC => match self.static_str(entry_offset) {
+                Some(s) => Cow::Borrowed(s),
+                None => Cow::Owned(self.interpolate_variant(entry_offset, args_map, is_rtl)),
+            },
             ENTRY_TYPE_PARAMETERIZED => {
                 Cow::Owned(self.interpolate_variant(entry_offset, args_map, is_rtl))
             }
-            ENTRY_TYPE_DYNAMIC => {
-                let num_str = args_map
-                    .get("count")
-                    .or_else(|| args_map.get("n"))
-                    .or_else(|| args_map.get("num"))
-                    .or_else(|| args_map.get("0"))
-                    .or_else(|| {
-                        if args_map.len() == 1 {
-                            args_map.values().next()
-                        } else {
-                            None
-                        }
-                    });
-
-                let ops = num_str
-                    .and_then(|s| CLDROperands::parse_str(s))
-                    .unwrap_or_default();
-                let cldr_data = &self.data[self.cldr_table_offset as usize
-                    ..self.cldr_table_offset as usize + self.cldr_table_size];
-                let cat = evaluate_category(&loc.id, cldr_data, &ops);
-
-                let cat_idx = cat as usize;
-                let jump_slot = entry_offset
-                    .checked_add(cat_idx * 2)
-                    .filter(|&slot| slot.checked_add(2).map_or(false, |end| end <= self.data.len()));
-                if let Some(jump_slot) = jump_slot {
-                    let var_offset =
-                        u16::from_le_bytes(self.data[jump_slot..jump_slot + 2].try_into().unwrap())
-                            as usize;
-                    Cow::Owned(self.interpolate_variant(var_offset, args_map, is_rtl))
-                } else {
-                    Cow::Borrowed(msgid)
-                }
-            }
+            ENTRY_TYPE_DYNAMIC => match self.select_variant(loc, entry_offset, args_map) {
+                Some(var_offset) => Cow::Owned(self.interpolate_variant(var_offset, args_map, is_rtl)),
+                None => Cow::Borrowed(""),
+            },
             _ => Cow::Borrowed(msgid),
         }
+    }
+
+    /// Picks the variant of a jump matrix for the selector argument: an
+    /// exact integer match first, then the plural category.
+    fn select_variant(&self, loc: &LocaleEntry, base: usize, args: &Args) -> Option<usize> {
+        let data = self.data;
+        if !in_bounds(base as u64, MATRIX_HEADER_SIZE as u64, data.len()) {
+            return None;
+        }
+        let exact_count = read_u32(data, base + 32) as u64;
+        if !in_bounds(base as u64, MATRIX_HEADER_SIZE as u64 + exact_count * EXACT_ENTRY_SIZE as u64, data.len()) {
+            return None;
+        }
+
+        let (sel_off, sel_len) = (read_u32(data, base) as u64, read_u32(data, base + 4) as u64);
+        let ops = if in_bounds(sel_off, sel_len, data.len()) {
+            std::str::from_utf8(&data[sel_off as usize..(sel_off + sel_len) as usize])
+                .ok()
+                .and_then(|name| args.get(name))
+                .and_then(|val| CLDROperands::parse_str(val))
+        } else {
+            None
+        };
+
+        let mut cat = Category::Other;
+        if let Some(ops) = ops {
+            if !ops.fraction && ops.v == 0 {
+                for k in 0..exact_count as usize {
+                    let pos = base + MATRIX_HEADER_SIZE + k * EXACT_ENTRY_SIZE;
+                    if read_u64(data, pos) == ops.i {
+                        return Some(read_u32(data, pos + 8) as usize);
+                    }
+                }
+            }
+            let start = loc.plural_offset as usize;
+            cat = evaluate_category(&data[start..start + loc.plural_size as usize], &ops);
+        }
+        Some(read_u32(data, base + 8 + cat as usize * 4) as usize)
     }
 
     /// Resolves with string arguments formatted like `"count=5,name=Alice"`.
@@ -415,7 +396,7 @@ impl<'a> Catalog<'a> {
 
         while low <= high {
             let mid = low + (high - low) / 2;
-            let pos = loc.index_table_offset as usize + (mid as usize) * 16;
+            let pos = loc.index_table_offset as usize + (mid as usize) * INDEX_ENTRY_SIZE;
             let entry_hash = u64::from_le_bytes(self.data[pos..pos + 8].try_into().unwrap());
 
             if entry_hash == target_hash {
@@ -435,96 +416,49 @@ impl<'a> Catalog<'a> {
     }
 
     fn interpolate_variant(&self, var_offset: usize, args: &Args, is_rtl: bool) -> String {
-        if var_offset
-            .checked_add(2)
-            .map_or(true, |end| end > self.data.len())
-        {
-            return String::new();
-        }
-
-        let segment_count =
-            u16::from_le_bytes(self.data[var_offset..var_offset + 2].try_into().unwrap()) as usize;
-        let mut pos = var_offset + 2;
+        let data = self.data;
         let mut out = String::new();
+        if !in_bounds(var_offset as u64, VARIANT_HEADER_SIZE as u64, data.len()) {
+            return out;
+        }
+        let count = read_u16(data, var_offset) as usize;
 
-        for _ in 0..segment_count {
-            if pos.checked_add(5).map_or(true, |end| end > self.data.len()) {
+        for k in 0..count {
+            let pos = var_offset + VARIANT_HEADER_SIZE + k * SEGMENT_SIZE;
+            if !in_bounds(pos as u64, SEGMENT_SIZE as u64, data.len()) {
                 break;
             }
-            let seg_type = self.data[pos];
-            let str_offset = u16::from_le_bytes(self.data[pos + 1..pos + 3].try_into().unwrap());
-            let str_len =
-                u16::from_le_bytes(self.data[pos + 3..pos + 5].try_into().unwrap()) as usize;
-            pos += 5;
+            let (off, len) = (read_u32(data, pos + 4) as u64, read_u32(data, pos + 8) as u64);
+            if !in_bounds(off, len, data.len()) {
+                continue;
+            }
+            let Ok(text) = std::str::from_utf8(&data[off as usize..(off + len) as usize]) else {
+                continue;
+            };
 
-            match seg_type {
-                0x00 => {
-                    let start = str_offset as usize;
-                    let end = start + str_len;
-                    if end <= self.data.len() {
-                        if let Ok(s) = std::str::from_utf8(&self.data[start..end]) {
-                            out.push_str(s);
-                        }
-                    }
-                }
-                0x01 | 0x02 => {
-                    let val = resolve_variable(str_offset, args);
-                    let param_str = val.unwrap_or_else(|| format!("{{{str_offset}}}"));
+            match data[pos] {
+                SEG_LITERAL => out.push_str(text),
+                SEG_VARIABLE => {
                     if is_rtl {
                         out.push_str(BIDI_FSI);
-                        out.push_str(&param_str);
+                    }
+                    match args.get(text) {
+                        Some(val) => out.push_str(val),
+                        None => {
+                            out.push('{');
+                            out.push_str(text);
+                            out.push('}');
+                        }
+                    }
+                    if is_rtl {
                         out.push_str(BIDI_PDI);
-                    } else {
-                        out.push_str(&param_str);
                     }
                 }
                 _ => {}
             }
         }
-
         out
     }
-}
-
-fn resolve_variable(var_idx: u16, args: &Args) -> Option<String> {
-    if args.is_empty() {
-        return None;
-    }
-
-    let idx_str = var_idx.to_string();
-    if let Some(v) = args.get(&idx_str) {
-        return Some(v.clone());
-    }
-
-    let dollar_str = format!("${idx_str}");
-    if let Some(v) = args.get(&dollar_str) {
-        return Some(v.clone());
-    }
-
-    if args.len() == 1 && var_idx == 0 {
-        return args.values().next().cloned();
-    }
-
-    if var_idx == 0 {
-        if let Some(v) = args.get("count") {
-            return Some(v.clone());
-        }
-        if let Some(v) = args.get("n") {
-            return Some(v.clone());
-        }
-        if let Some(v) = args.get("name") {
-            return Some(v.clone());
-        }
-    }
-
-    let mut keys: Vec<&String> = args.keys().collect();
-    keys.sort();
-
-    if (var_idx as usize) < keys.len() {
-        return args.get(keys[var_idx as usize]).cloned();
-    }
-
-    None
 }
 
 fn parse_args_string(s: &str) -> Args {

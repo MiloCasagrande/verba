@@ -42,6 +42,28 @@ static const uint64_t PRIME64_5 = 2870177450012600261ULL;
 #define CATEGORY_MANY  4
 #define CATEGORY_OTHER 5
 
+/* sMO v2 layout (docs/specs/data_model_and_format.md) */
+#define HEADER_SIZE         32
+#define LOCALE_ENTRY_SIZE   40
+#define LOCALE_ID_SIZE      16
+#define INDEX_ENTRY_SIZE    16
+#define VARIANT_HEADER_SIZE 4
+#define SEGMENT_SIZE        12
+#define MATRIX_HEADER_SIZE  40
+#define EXACT_ENTRY_SIZE    16
+#define INSTRUCTION_SIZE    16
+#define NO_FALLBACK         0xFFFF
+
+#define SEG_LITERAL  0x00
+#define SEG_VARIABLE 0x01
+
+/* Plural bytecode opcodes and operands */
+#define OP_CATEGORY 0x01
+#define OP_OR       0x02
+#define OP_IN       0x03
+#define OP_NOT_IN   0x04
+#define OP_RANGE    0x05
+
 /* Little-Endian Byte Readers */
 static inline uint16_t read_u16_le(const uint8_t* p) {
     return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
@@ -172,10 +194,12 @@ uint64_t verba_hash_key(const char* context, const char* msgid) {
 
 /* Locale Entry & Catalog Structure */
 typedef struct {
-    char id[16];
+    char id[LOCALE_ID_SIZE + 1];
     uint16_t fallback_idx;
     uint32_t message_count;
     uint64_t index_table_offset;
+    uint32_t plural_offset;
+    uint32_t plural_size;
     bool is_rtl;
 } verba_locale_entry_t;
 
@@ -184,8 +208,6 @@ struct verba_catalog {
     size_t size;
     bool owns_data;
     uint16_t flags;
-    uint64_t cldr_table_offset;
-    size_t cldr_table_size;
     uint16_t locale_count;
     verba_locale_entry_t* locales;
 };
@@ -233,12 +255,12 @@ verba_catalog_t* verba_load_bytes_borrowed(const uint8_t* data, size_t len) {
     }
 
     uint32_t header_size = read_u32_le(data + 12);
-    if (header_size != 32) {
+    if (header_size != HEADER_SIZE) {
         return NULL;
     }
 
-    uint64_t cldr_offset = read_u64_le(data + 16);
-    if ((cldr_offset % 8 != 0) || (cldr_offset > len)) {
+    uint64_t plural_section = read_u64_le(data + 16);
+    if ((plural_section % 8 != 0) || (plural_section > len)) {
         return NULL;
     }
 
@@ -247,14 +269,8 @@ verba_catalog_t* verba_load_bytes_borrowed(const uint8_t* data, size_t len) {
         return NULL;
     }
 
-    size_t cldr_size = 0;
-    if (locale_dir_offset >= cldr_offset) {
-        cldr_size = (size_t)(locale_dir_offset - cldr_offset);
-    }
-
     /* 2. Locale Directory Validation */
-    size_t loc_entry_size = 24;
-    if (locale_dir_offset + (uint64_t)locale_count * loc_entry_size > len) {
+    if (locale_dir_offset + (uint64_t)locale_count * LOCALE_ENTRY_SIZE > len) {
         return NULL;
     }
 
@@ -264,67 +280,51 @@ verba_catalog_t* verba_load_bytes_borrowed(const uint8_t* data, size_t len) {
     }
 
     for (uint16_t i = 0; i < locale_count; i++) {
-        const uint8_t* p = data + locale_dir_offset + (uint64_t)i * loc_entry_size;
-        char id_buf[9] = {0};
-        memcpy(id_buf, p, 8);
-        id_buf[8] = '\0';
+        const uint8_t* p = data + locale_dir_offset + (uint64_t)i * LOCALE_ENTRY_SIZE;
+        verba_locale_entry_t* loc = &locales[i];
+        memcpy(loc->id, p, LOCALE_ID_SIZE);
+        loc->id[LOCALE_ID_SIZE] = '\0';
+        loc->fallback_idx = read_u16_le(p + 16);
+        loc->message_count = read_u32_le(p + 20);
+        loc->index_table_offset = read_u64_le(p + 24);
+        loc->plural_offset = read_u32_le(p + 32);
+        loc->plural_size = read_u32_le(p + 36);
+        loc->is_rtl = is_rtl_locale(loc->id);
 
-        /* Trim trailing nulls */
-        for (int k = 7; k >= 0; k--) {
-            if (id_buf[k] == '\0') continue;
-            break;
+        uint64_t idx_offset = loc->index_table_offset;
+        if ((idx_offset % 8 != 0) || (idx_offset > len) ||
+            idx_offset + (uint64_t)loc->message_count * INDEX_ENTRY_SIZE > len) {
+            free(locales);
+            return NULL;
         }
-
-        uint16_t fallback_idx = read_u16_le(p + 8);
-        uint32_t msg_count = read_u32_le(p + 10);
-        uint64_t idx_offset = read_u64_le(p + 16);
-
-        if ((idx_offset % 8 != 0) || (idx_offset > len)) {
+        if ((loc->plural_offset % 8 != 0) || (loc->plural_size % INSTRUCTION_SIZE != 0) ||
+            (uint64_t)loc->plural_offset + loc->plural_size > len) {
             free(locales);
             return NULL;
         }
 
-        uint64_t idx_table_size = (uint64_t)msg_count * 16;
-        if (idx_offset + idx_table_size > len) {
-            free(locales);
-            return NULL;
-        }
-
-        /* Verify 8-byte alignment and bounds of entry offsets in the index table */
-        for (uint32_t m = 0; m < msg_count; m++) {
-            const uint8_t* msg_p = data + idx_offset + (uint64_t)m * 16;
-            uint32_t entry_offset = read_u32_le(msg_p + 8);
-            if ((entry_offset % 8 != 0) || ((uint64_t)entry_offset > (uint64_t)len)) {
-                free(locales);
-                return NULL;
-            }
-            uint8_t entry_type = msg_p[12];
+        /* Verify 8-byte alignment, type, and minimum size of every indexed entry */
+        for (uint32_t m = 0; m < loc->message_count; m++) {
+            const uint8_t* msg_p = data + idx_offset + (uint64_t)m * INDEX_ENTRY_SIZE;
+            uint64_t entry_offset = read_u32_le(msg_p + 8);
             uint64_t min_size = 0;
-            switch (entry_type) {
+            switch (msg_p[12]) {
                 case VERBA_ENTRY_STATIC:
-                    min_size = 7;
-                    break;
                 case VERBA_ENTRY_PARAMETERIZED:
-                    min_size = 2;
+                    min_size = VARIANT_HEADER_SIZE;
                     break;
                 case VERBA_ENTRY_DYNAMIC:
-                    min_size = 12;
+                    min_size = MATRIX_HEADER_SIZE;
                     break;
                 default:
                     free(locales);
                     return NULL;
             }
-            if ((uint64_t)entry_offset + min_size > (uint64_t)len) {
+            if ((entry_offset % 8 != 0) || entry_offset + min_size > (uint64_t)len) {
                 free(locales);
                 return NULL;
             }
         }
-
-        strncpy(locales[i].id, id_buf, sizeof(locales[i].id) - 1);
-        locales[i].fallback_idx = fallback_idx;
-        locales[i].message_count = msg_count;
-        locales[i].index_table_offset = idx_offset;
-        locales[i].is_rtl = is_rtl_locale(locales[i].id);
     }
 
     verba_catalog_t* cat = (verba_catalog_t*)malloc(sizeof(verba_catalog_t));
@@ -337,8 +337,6 @@ verba_catalog_t* verba_load_bytes_borrowed(const uint8_t* data, size_t len) {
     cat->size = len;
     cat->owns_data = false;
     cat->flags = flags;
-    cat->cldr_table_offset = cldr_offset;
-    cat->cldr_table_size = cldr_size;
     cat->locale_count = locale_count;
     cat->locales = locales;
 
@@ -441,6 +439,30 @@ static bool binary_search_entry(const verba_catalog_t* cat,
     return false;
 }
 
+/* Returns a static variant's text in place: no segments or one literal segment. */
+static const char* static_string(const verba_catalog_t* cat, uint32_t var_offset, size_t* out_len) {
+    uint64_t base = var_offset;
+    if (base + VARIANT_HEADER_SIZE > cat->size) {
+        return NULL;
+    }
+    uint16_t count = read_u16_le(cat->data + base);
+    if (count == 0) {
+        if (out_len) *out_len = 0;
+        return "";
+    }
+    const uint8_t* seg = cat->data + base + VARIANT_HEADER_SIZE;
+    if (count != 1 || base + VARIANT_HEADER_SIZE + SEGMENT_SIZE > cat->size || seg[0] != SEG_LITERAL) {
+        return NULL;
+    }
+    uint64_t off = read_u32_le(seg + 4);
+    uint64_t n = read_u32_le(seg + 8);
+    if (off + n > cat->size) {
+        return NULL;
+    }
+    if (out_len) *out_len = (size_t)n;
+    return (const char*)(cat->data + off);
+}
+
 const char* verba_lookup(const verba_catalog_t* cat, const char* context, const char* msgid, size_t* out_len) {
     if (!cat || !msgid || cat->locale_count == 0) return NULL;
     uint64_t h = verba_hash_key(context, msgid);
@@ -467,186 +489,138 @@ const char* verba_lookup(const verba_catalog_t* cat, const char* context, const 
     if (!found || entry_type != VERBA_ENTRY_STATIC) {
         return NULL;
     }
-
-    if ((uint64_t)entry_offset + 7 > (uint64_t)cat->size) {
-        return NULL;
-    }
-
-    uint16_t str_offset = read_u16_le(cat->data + entry_offset + 3);
-    uint16_t str_len = read_u16_le(cat->data + entry_offset + 5);
-
-    if ((size_t)str_offset + str_len > cat->size) {
-        return NULL;
-    }
-
-    if (out_len) {
-        *out_len = str_len;
-    }
-    return (const char*)(cat->data + str_offset);
+    return static_string(cat, entry_offset, out_len);
 }
 
 /* CLDR Operands & Evaluation */
 typedef struct {
     double n;
-    uint64_t i;
-    uint8_t v;
-    uint64_t f;
-    uint64_t t;
-    uint8_t w;
+    uint64_t i, v, f, t, w;
+    bool fraction; /* n has a non-zero fractional part */
 } cldr_operands_t;
 
-typedef struct {
-    uint8_t rule_type;
-    uint8_t operand;
-    uint16_t modulus;
-    uint16_t range_min;
-    uint16_t range_max;
-} cldr_instruction_t;
-
 static bool parse_cldr_operands(const char* str, cldr_operands_t* ops) {
-    if (!str || !ops) return false;
+    memset(ops, 0, sizeof(*ops));
+    if (!str) return false;
     while (isspace((unsigned char)*str)) str++;
-    if (!*str) return false;
     if (*str == '+' || *str == '-') str++;
+    if (!isdigit((unsigned char)*str)) return false;
 
-    char buf[64];
-    strncpy(buf, str, sizeof(buf) - 1);
-    buf[sizeof(buf) - 1] = '\0';
-
-    char* dot = strchr(buf, '.');
-    if (dot) {
-        *dot = '\0';
-        char* frac = dot + 1;
-        ops->i = (uint64_t)strtoull(buf, NULL, 10);
-        ops->v = (uint8_t)strlen(frac);
-        ops->f = (uint64_t)strtoull(frac, NULL, 10);
-
-        int t_len = (int)strlen(frac);
-        while (t_len > 0 && frac[t_len - 1] == '0') {
-            frac[t_len - 1] = '\0';
-            t_len--;
-        }
-        ops->w = (uint8_t)t_len;
-        ops->t = (t_len > 0) ? (uint64_t)strtoull(frac, NULL, 10) : 0;
-        ops->n = fabs(atof(str));
-    } else {
-        ops->i = (uint64_t)strtoull(buf, NULL, 10);
-        ops->v = 0;
-        ops->f = 0;
-        ops->t = 0;
-        ops->w = 0;
-        ops->n = (double)ops->i;
+    const char* p = str;
+    while (isdigit((unsigned char)*p)) {
+        ops->i = ops->i * 10 + (uint64_t)(*p - '0');
+        p++;
     }
+    ops->n = (double)ops->i;
+    if (*p != '.') {
+        return *p == '\0' || isspace((unsigned char)*p);
+    }
+    p++;
+
+    const char* frac = p;
+    size_t trimmed = 0; /* digits up to the last non-zero */
+    while (isdigit((unsigned char)*p)) {
+        ops->f = ops->f * 10 + (uint64_t)(*p - '0');
+        ops->v++;
+        if (*p != '0') trimmed = (size_t)(p - frac) + 1;
+        p++;
+    }
+    if (*p != '\0' && !isspace((unsigned char)*p)) return false;
+    ops->w = trimmed;
+    for (size_t k = 0; k < trimmed; k++) {
+        ops->t = ops->t * 10 + (uint64_t)(frac[k] - '0');
+    }
+    ops->fraction = trimmed > 0;
+    ops->n = strtod(str, NULL);
     return true;
 }
 
-static bool match_cldr_instruction(const cldr_instruction_t* inst, const cldr_operands_t* ops) {
+/* Whether the operand, modulo mod when non-zero, lies in [min, max].
+ * A non-integer n is never in an integer range. */
+static bool operand_in_range(const cldr_operands_t* ops, uint8_t operand, uint32_t mod, uint32_t min, uint32_t max) {
     uint64_t val = 0;
-    switch (inst->operand) {
-        case 0: val = (uint64_t)ops->n; break;
+    switch (operand) {
+        case 0:
+            if (ops->fraction) return false;
+            val = (uint64_t)ops->n;
+            break;
         case 1: val = ops->i; break;
-        case 2: val = (uint64_t)ops->v; break;
+        case 2: val = ops->v; break;
         case 3: val = ops->f; break;
         case 4: val = ops->t; break;
-        case 5: val = (uint64_t)ops->w; break;
-        default: return false;
+        case 5: val = ops->w; break;
+        default: val = 0; break; /* e, c: compact exponent, always 0 */
     }
-
-    if (inst->modulus > 0) {
-        val %= inst->modulus;
+    if (mod > 0) {
+        val %= mod;
     }
-    return (val >= inst->range_min && val <= inst->range_max);
+    return val >= min && val <= max;
 }
 
-static uint8_t evaluate_cldr_category(const char* locale,
-                                      const uint8_t* bytecode,
-                                      size_t bytecode_len,
-                                      const cldr_operands_t* ops) {
-    if (!ops) return CATEGORY_OTHER;
+/* Runs a locale's plural bytecode and returns the first category whose
+ * rule holds, or CATEGORY_OTHER. */
+static uint8_t evaluate_plural(const uint8_t* bc, size_t len, const cldr_operands_t* ops) {
+    int current = -1;
+    bool group_ok = true, in_relation = false, rel_in = false, rel_negate = false;
 
-    char lang[16] = {0};
-    size_t idx = 0;
-    while (locale && locale[idx] && locale[idx] != '_' && locale[idx] != '-' && idx < 15) {
-        lang[idx] = (char)tolower((unsigned char)locale[idx]);
-        idx++;
-    }
-    lang[idx] = '\0';
+    for (size_t pos = 0; pos + INSTRUCTION_SIZE <= len; pos += INSTRUCTION_SIZE) {
+        const uint8_t* inst = bc + pos;
+        uint8_t op = inst[0], arg = inst[1];
+        uint32_t mod = read_u32_le(inst + 4), min = read_u32_le(inst + 8), max = read_u32_le(inst + 12);
 
-    size_t num_inst = bytecode_len / 8;
-    if (num_inst >= 2 && bytecode) {
-        cldr_instruction_t inst0 = {
-            bytecode[0], bytecode[1],
-            read_u16_le(bytecode + 2),
-            read_u16_le(bytecode + 4),
-            read_u16_le(bytecode + 6)
-        };
-        cldr_instruction_t inst1 = {
-            bytecode[8], bytecode[9],
-            read_u16_le(bytecode + 10),
-            read_u16_le(bytecode + 12),
-            read_u16_le(bytecode + 14)
-        };
-
-        if (strcmp(lang, "en") == 0 || strcmp(lang, "de") == 0 ||
-            strcmp(lang, "es") == 0 || strcmp(lang, "it") == 0 ||
-            strcmp(lang, "nl") == 0 || strcmp(lang, "pt") == 0) {
-            if (match_cldr_instruction(&inst0, ops) && match_cldr_instruction(&inst1, ops)) {
-                return CATEGORY_ONE;
+        if (op == OP_IN || op == OP_NOT_IN || op == OP_CATEGORY || op == OP_OR) {
+            if (in_relation) {
+                group_ok = group_ok && (rel_in != rel_negate);
+                in_relation = false;
             }
-            return CATEGORY_OTHER;
         }
-
-        if (strcmp(lang, "fr") == 0) {
-            if (match_cldr_instruction(&inst0, ops) && match_cldr_instruction(&inst1, ops)) {
-                return CATEGORY_ONE;
-            }
-            return CATEGORY_OTHER;
+        switch (op) {
+            case OP_CATEGORY:
+            case OP_OR:
+                if (current >= 0 && group_ok) return (uint8_t)current;
+                if (op == OP_CATEGORY) {
+                    if (arg > CATEGORY_OTHER) return CATEGORY_OTHER; /* corrupted bytecode */
+                    current = arg;
+                }
+                group_ok = true;
+                break;
+            case OP_IN:
+            case OP_NOT_IN:
+                in_relation = true;
+                rel_negate = op == OP_NOT_IN;
+                rel_in = operand_in_range(ops, arg, mod, min, max);
+                break;
+            case OP_RANGE:
+                rel_in = rel_in || operand_in_range(ops, arg, mod, min, max);
+                break;
+            default:
+                return CATEGORY_OTHER;
         }
     }
-
-    /* Fallback standard plural */
-    if (ops->i == 1 && ops->v == 0) {
-        return CATEGORY_ONE;
+    if (in_relation) {
+        group_ok = group_ok && (rel_in != rel_negate);
     }
-    return CATEGORY_OTHER;
+    return (current >= 0 && group_ok) ? (uint8_t)current : CATEGORY_OTHER;
 }
 
 /* Argument Resolution & Interpolation */
-static const char* find_arg_value(uint16_t var_idx, const verba_arg_t* args, size_t num_args) {
-    if (!args || num_args == 0) return NULL;
-
-    char idx_buf[16];
-    snprintf(idx_buf, sizeof(idx_buf), "%u", (unsigned int)var_idx);
-
-    /* 1. Direct index match */
-    for (size_t i = 0; i < num_args; i++) {
-        if (strcmp(args[i].key, idx_buf) == 0) {
+static const char* find_arg_value(const uint8_t* name, size_t name_len, const verba_arg_t* args, size_t num_args) {
+    for (size_t i = 0; args && i < num_args; i++) {
+        if (args[i].key && strlen(args[i].key) == name_len && memcmp(args[i].key, name, name_len) == 0) {
             return args[i].value;
         }
     }
-
-    /* 2. Exactly 1 argument and index 0 */
-    if (num_args == 1 && var_idx == 0) {
-        return args[0].value;
-    }
-
-    /* 3. Common semantic names for index 0 */
-    if (var_idx == 0) {
-        for (size_t i = 0; i < num_args; i++) {
-            if (strcmp(args[i].key, "count") == 0 ||
-                strcmp(args[i].key, "n") == 0 ||
-                strcmp(args[i].key, "name") == 0) {
-                return args[i].value;
-            }
-        }
-    }
-
-    /* 4. Alphabetically sorted key fallback */
-    if (var_idx < num_args) {
-        return args[var_idx].value;
-    }
-
     return NULL;
+}
+
+/* Appends n bytes to out_buf, truncating to fit and keeping it NUL-terminated. */
+static void append_bytes(char* out_buf, size_t out_buf_size, size_t* written, const void* src, size_t n) {
+    if (*written + 1 >= out_buf_size) return;
+    size_t room = out_buf_size - *written - 1;
+    if (n > room) n = room;
+    memcpy(out_buf + *written, src, n);
+    *written += n;
+    out_buf[*written] = '\0';
 }
 
 static size_t interpolate_variant(const verba_catalog_t* cat,
@@ -656,83 +630,80 @@ static size_t interpolate_variant(const verba_catalog_t* cat,
                                   bool is_rtl,
                                   char* out_buf,
                                   size_t out_buf_size) {
-    if (!cat || (uint64_t)var_offset + 2 > (uint64_t)cat->size || !out_buf || out_buf_size == 0) {
+    if (!cat || !out_buf || out_buf_size == 0) {
         return 0;
     }
-
-    uint16_t segment_count = read_u16_le(cat->data + var_offset);
-    uint64_t pos = (uint64_t)var_offset + 2;
     size_t written = 0;
     out_buf[0] = '\0';
 
-    for (uint16_t i = 0; i < segment_count; i++) {
-        if (pos + 5 > (uint64_t)cat->size) break;
+    uint64_t base = var_offset;
+    if (base + VARIANT_HEADER_SIZE > cat->size) {
+        return 0;
+    }
+    uint16_t count = read_u16_le(cat->data + base);
+
+    for (uint16_t k = 0; k < count; k++) {
+        uint64_t pos = base + VARIANT_HEADER_SIZE + (uint64_t)k * SEGMENT_SIZE;
+        if (pos + SEGMENT_SIZE > cat->size) break;
         uint8_t seg_type = cat->data[pos];
-        uint16_t str_offset = read_u16_le(cat->data + pos + 1);
-        uint16_t str_len = read_u16_le(cat->data + pos + 3);
-        pos += 5;
+        uint64_t off = read_u32_le(cat->data + pos + 4);
+        uint64_t n = read_u32_le(cat->data + pos + 8);
+        if (off + n > cat->size) continue;
+        const uint8_t* text = cat->data + off;
 
-        switch (seg_type) {
-            case 0x00: { /* Literal UTF-8 text */
-                if ((size_t)str_offset + str_len <= cat->size) {
-                    size_t to_copy = str_len;
-                    if (written + to_copy >= out_buf_size) {
-                        to_copy = (out_buf_size > written + 1) ? (out_buf_size - written - 1) : 0;
-                    }
-                    if (to_copy > 0) {
-                        memcpy(out_buf + written, cat->data + str_offset, to_copy);
-                        written += to_copy;
-                        out_buf[written] = '\0';
-                    }
-                }
-                break;
+        if (seg_type == SEG_LITERAL) {
+            append_bytes(out_buf, out_buf_size, &written, text, (size_t)n);
+        } else if (seg_type == SEG_VARIABLE) {
+            const char* val = find_arg_value(text, (size_t)n, args, num_args);
+            if (is_rtl) append_bytes(out_buf, out_buf_size, &written, BIDI_FSI, strlen(BIDI_FSI));
+            if (val) {
+                append_bytes(out_buf, out_buf_size, &written, val, strlen(val));
+            } else {
+                append_bytes(out_buf, out_buf_size, &written, "{", 1);
+                append_bytes(out_buf, out_buf_size, &written, text, (size_t)n);
+                append_bytes(out_buf, out_buf_size, &written, "}", 1);
             }
-            case 0x01:   /* Positional Variable */
-            case 0x02: { /* Formatted Variable */
-                const char* val = find_arg_value(str_offset, args, num_args);
-                char fallback_val[16];
-                if (!val) {
-                    snprintf(fallback_val, sizeof(fallback_val), "{%u}", (unsigned int)str_offset);
-                    val = fallback_val;
-                }
-
-                if (is_rtl) {
-                    /* First Strong Isolate */
-                    size_t fsi_len = strlen(BIDI_FSI);
-                    if (written + fsi_len < out_buf_size) {
-                        memcpy(out_buf + written, BIDI_FSI, fsi_len);
-                        written += fsi_len;
-                    }
-                }
-
-                size_t val_len = strlen(val);
-                size_t to_copy = val_len;
-                if (written + to_copy >= out_buf_size) {
-                    to_copy = (out_buf_size > written + 1) ? (out_buf_size - written - 1) : 0;
-                }
-                if (to_copy > 0) {
-                    memcpy(out_buf + written, val, to_copy);
-                    written += to_copy;
-                    out_buf[written] = '\0';
-                }
-
-                if (is_rtl) {
-                    /* Pop Directional Isolate */
-                    size_t pdi_len = strlen(BIDI_PDI);
-                    if (written + pdi_len < out_buf_size) {
-                        memcpy(out_buf + written, BIDI_PDI, pdi_len);
-                        written += pdi_len;
-                    }
-                }
-                break;
-            }
-            default:
-                break;
+            if (is_rtl) append_bytes(out_buf, out_buf_size, &written, BIDI_PDI, strlen(BIDI_PDI));
         }
     }
-
-    out_buf[written] = '\0';
     return written;
+}
+
+/* Picks the variant of a jump matrix for the selector argument: an exact
+ * integer match first, then the plural category. */
+static bool select_variant(const verba_catalog_t* cat,
+                           const verba_locale_entry_t* loc,
+                           uint64_t base,
+                           const verba_arg_t* args,
+                           size_t num_args,
+                           uint32_t* out_offset) {
+    if (base + MATRIX_HEADER_SIZE > cat->size) return false;
+    uint64_t exact_count = read_u32_le(cat->data + base + 32);
+    if (base + MATRIX_HEADER_SIZE + exact_count * EXACT_ENTRY_SIZE > cat->size) return false;
+
+    uint8_t category = CATEGORY_OTHER;
+    uint64_t sel_off = read_u32_le(cat->data + base);
+    uint64_t sel_len = read_u32_le(cat->data + base + 4);
+    const char* val = NULL;
+    if (sel_off + sel_len <= cat->size) {
+        val = find_arg_value(cat->data + sel_off, (size_t)sel_len, args, num_args);
+    }
+
+    cldr_operands_t ops;
+    if (val && parse_cldr_operands(val, &ops)) {
+        if (!ops.fraction && ops.v == 0) {
+            for (uint64_t k = 0; k < exact_count; k++) {
+                const uint8_t* ex = cat->data + base + MATRIX_HEADER_SIZE + k * EXACT_ENTRY_SIZE;
+                if (read_u64_le(ex) == ops.i) {
+                    *out_offset = read_u32_le(ex + 8);
+                    return true;
+                }
+            }
+        }
+        category = evaluate_plural(cat->data + loc->plural_offset, loc->plural_size, &ops);
+    }
+    *out_offset = read_u32_le(cat->data + base + 8 + (uint64_t)category * 4);
+    return true;
 }
 
 size_t verba_resolve_args(const verba_catalog_t* cat,
@@ -783,53 +754,13 @@ size_t verba_resolve_args(const verba_catalog_t* cat,
     bool is_rtl = loc->is_rtl || ((cat->flags & VERBA_FLAG_BIDI_AUTO) != 0);
 
     switch (entry_type) {
-        case VERBA_ENTRY_STATIC: {
-            if ((uint64_t)entry_offset + 7 <= (uint64_t)cat->size) {
-                uint16_t str_offset = read_u16_le(cat->data + entry_offset + 3);
-                uint16_t str_len = read_u16_le(cat->data + entry_offset + 5);
-                if ((size_t)str_offset + str_len <= cat->size) {
-                    size_t to_copy = str_len;
-                    if (to_copy >= out_buf_size) {
-                        to_copy = out_buf_size - 1;
-                    }
-                    memcpy(out_buf, cat->data + str_offset, to_copy);
-                    out_buf[to_copy] = '\0';
-                    return to_copy;
-                }
-            }
-            break;
-        }
-        case VERBA_ENTRY_PARAMETERIZED: {
+        case VERBA_ENTRY_STATIC:
+        case VERBA_ENTRY_PARAMETERIZED:
             return interpolate_variant(cat, entry_offset, args, num_args, is_rtl, out_buf, out_buf_size);
-        }
         case VERBA_ENTRY_DYNAMIC: {
-            /* Find numeric selector in args */
-            const char* num_str = NULL;
-            for (size_t i = 0; i < num_args; i++) {
-                if (strcmp(args[i].key, "count") == 0 ||
-                    strcmp(args[i].key, "n") == 0 ||
-                    strcmp(args[i].key, "num") == 0) {
-                    num_str = args[i].value;
-                    break;
-                }
-            }
-            if (!num_str && num_args == 1) {
-                num_str = args[0].value;
-            }
-
-            cldr_operands_t ops;
-            memset(&ops, 0, sizeof(ops));
-            if (num_str) {
-                parse_cldr_operands(num_str, &ops);
-            }
-
-            const uint8_t* cldr_data = cat->data + cat->cldr_table_offset;
-            uint8_t cat_idx = evaluate_cldr_category(loc->id, cldr_data, cat->cldr_table_size, &ops);
-
-            uint64_t jump_slot = (uint64_t)entry_offset + (uint64_t)cat_idx * 2;
-            if (jump_slot + 2 <= (uint64_t)cat->size) {
-                uint16_t var_offset = read_u16_le(cat->data + jump_slot);
-                return interpolate_variant(cat, (uint32_t)var_offset, args, num_args, is_rtl, out_buf, out_buf_size);
+            uint32_t var_offset = 0;
+            if (select_variant(cat, loc, entry_offset, args, num_args, &var_offset)) {
+                return interpolate_variant(cat, var_offset, args, num_args, is_rtl, out_buf, out_buf_size);
             }
             break;
         }

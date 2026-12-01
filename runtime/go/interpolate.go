@@ -4,10 +4,11 @@
 package verba
 
 import (
+	"encoding/binary"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
+	"unsafe"
 )
 
 const (
@@ -31,55 +32,6 @@ func isRTLLocale(locale string) bool {
 	default:
 		return false
 	}
-}
-
-// resolveVariable extracts the argument for a given variable index.
-func resolveVariable(varIdx uint16, args Args) (any, bool) {
-	if len(args) == 0 {
-		return nil, false
-	}
-
-	// 1. Direct index lookup by string key "0", "1", etc.
-	idxStr := strconv.Itoa(int(varIdx))
-	if val, ok := args[idxStr]; ok {
-		return val, true
-	}
-	if val, ok := args["$"+idxStr]; ok {
-		return val, true
-	}
-
-	// 2. If exactly 1 argument is present, index 0 resolves to it
-	if len(args) == 1 && varIdx == 0 {
-		for _, v := range args {
-			return v, true
-		}
-	}
-
-	// 3. Common semantic names for index 0
-	if varIdx == 0 {
-		if val, ok := args["count"]; ok {
-			return val, true
-		}
-		if val, ok := args["n"]; ok {
-			return val, true
-		}
-		if val, ok := args["name"]; ok {
-			return val, true
-		}
-	}
-
-	// 4. Deterministic sorted key fallback
-	keys := make([]string, 0, len(args))
-	for k := range args {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-
-	if int(varIdx) < len(keys) {
-		return args[keys[varIdx]], true
-	}
-
-	return nil, false
 }
 
 // formatArgValue formats an argument into a string.
@@ -124,53 +76,80 @@ func formatArgValue(val any) string {
 	}
 }
 
-// interpolateVariant assembles template segments into an output string.
+// interpolateVariant assembles a variant's segments into the output string.
+// Variable segments name their argument; a missing argument renders as {name}.
 func (c *Catalog) interpolateVariant(varOffset uint32, args Args, isRTL bool) string {
 	data := c.data
-	if uint64(varOffset)+2 > uint64(len(data)) {
+	base := uint64(varOffset)
+	if base+variantHeaderSize > uint64(len(data)) {
 		return ""
 	}
-
-	segmentCount := int(c.readUint16(uint64(varOffset)))
-	pos := uint64(varOffset) + 2
+	count := uint64(binary.LittleEndian.Uint16(data[base : base+2]))
 
 	var sb strings.Builder
-
-	for i := 0; i < segmentCount; i++ {
-		if pos+5 > uint64(len(data)) {
+	for i := uint64(0); i < count; i++ {
+		pos := base + variantHeaderSize + i*segmentSize
+		if pos+segmentSize > uint64(len(data)) {
 			break
 		}
 		segType := data[pos]
-		strOffset := c.readUint16(pos + 1)
-		strLen := c.readUint16(pos + 3)
-		pos += 5
+		off := uint64(binary.LittleEndian.Uint32(data[pos+4 : pos+8]))
+		n := uint64(binary.LittleEndian.Uint32(data[pos+8 : pos+12]))
+		if off+n > uint64(len(data)) {
+			continue
+		}
+		text := data[off : off+n]
 
 		switch segType {
-		case 0x00: // Literal UTF-8 text slice
-			start := int(strOffset)
-			end := start + int(strLen)
-			if start <= len(data) && end <= len(data) {
-				sb.Write(data[start:end])
-			}
-
-		case 0x01, 0x02: // Parameter variable (0x01 positional, 0x02 formatted)
-			val, ok := resolveVariable(strOffset, args)
-			var paramStr string
-			if ok {
-				paramStr = formatArgValue(val)
-			} else {
-				paramStr = "{" + strconv.Itoa(int(strOffset)) + "}"
-			}
-
+		case segLiteral:
+			sb.Write(text)
+		case segVariable:
+			val, ok := args[string(text)]
 			if isRTL {
 				sb.WriteString(bidiFSI)
-				sb.WriteString(paramStr)
-				sb.WriteString(bidiPDI)
+			}
+			if ok {
+				sb.WriteString(formatArgValue(val))
 			} else {
-				sb.WriteString(paramStr)
+				sb.WriteByte('{')
+				sb.Write(text)
+				sb.WriteByte('}')
+			}
+			if isRTL {
+				sb.WriteString(bidiPDI)
 			}
 		}
 	}
 
 	return sb.String()
+}
+
+// staticString returns a static entry's text without allocating: a variant
+// with no segments or a single literal segment.
+func (c *Catalog) staticString(varOffset uint32) (string, bool) {
+	data := c.data
+	base := uint64(varOffset)
+	if base+variantHeaderSize > uint64(len(data)) {
+		return "", false
+	}
+	switch binary.LittleEndian.Uint16(data[base : base+2]) {
+	case 0:
+		return "", true
+	case 1:
+		pos := base + variantHeaderSize
+		if pos+segmentSize > uint64(len(data)) || data[pos] != segLiteral {
+			return "", false
+		}
+		off := uint64(binary.LittleEndian.Uint32(data[pos+4 : pos+8]))
+		n := uint64(binary.LittleEndian.Uint32(data[pos+8 : pos+12]))
+		if off+n > uint64(len(data)) {
+			return "", false
+		}
+		if n == 0 {
+			return "", true
+		}
+		return unsafe.String(&data[off], int(n)), true
+	default:
+		return "", false
+	}
 }

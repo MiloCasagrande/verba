@@ -176,6 +176,66 @@ msgstr ""
 '''
             (locales_dir / "en.po").write_text(po_content, encoding="utf-8")
 
+
+            # Plural rules, named variables, and exact matches across locales
+            extra_catalogs = {
+                "ru": ('''msgid ""
+msgstr ""
+"Language: ru\\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\\n"
+
+msgid "file_count"
+msgid_plural "file_count_plural"
+msgstr[0] "{count} файл"
+msgstr[1] "{count} файла"
+msgstr[2] "{count} файлов"
+''', [
+                    {"id": "file_count", "context": "", "args": {"count": n}, "expected": want}
+                    for n, want in (("1", "1 файл"), ("3", "3 файла"), ("5", "5 файлов"), ("11", "11 файлов"), ("21", "21 файл"), ("22", "22 файла"))
+                ]),
+                "pl": ('''msgid ""
+msgstr ""
+"Language: pl\\n"
+
+#, mf2-format
+msgid "file_count"
+msgstr ""
+".match $count\\n"
+"0 {{Brak plików}}\\n"
+"one {{{$count} plik}}\\n"
+"few {{{$count} pliki}}\\n"
+"many {{{$count} plików}}\\n"
+"* {{{$count} pliku}}"
+
+msgid "transfer"
+msgstr "{user} wysłał {item} do {target}"
+''', [
+                    {"id": "file_count", "context": "", "args": {"count": n}, "expected": want}
+                    for n, want in (("0", "Brak plików"), ("1", "1 plik"), ("3", "3 pliki"), ("5", "5 plików"), ("12", "12 plików"), ("22", "22 pliki"), ("1.5", "1.5 pliku"))
+                ] + [
+                    {"id": "transfer", "context": "", "args": {"user": "Ann", "item": "book", "target": "Bob"}, "expected": "Ann wysłał book do Bob"},
+                ]),
+                "ar": ('''msgid ""
+msgstr ""
+"Language: ar\\n"
+
+#, mf2-format
+msgid "file_count"
+msgstr ""
+".match $count\\n"
+"zero {{zero}}\\n"
+"one {{one}}\\n"
+"two {{two}}\\n"
+"few {{few {$count}}}\\n"
+"many {{many {$count}}}\\n"
+"* {{other {$count}}}"
+''', [
+                    {"id": "file_count", "context": "", "args": {"count": n}, "expected": want}
+                    for n, want in (("0", "zero"), ("1", "one"), ("2", "two"), ("3", "few \u20683\u2069"), ("11", "many \u206811\u2069"), ("100", "other \u2068100\u2069"))
+                ]),
+            }
+            for loc, (po_text, _) in extra_catalogs.items():
+                (locales_dir / f"{loc}.po").write_text(po_text, encoding="utf-8")
             run_command([str(verba_bin), "compile"], cwd=tmp_path)
 
             compiled_smo = locales_dir / "en.smo"
@@ -208,6 +268,20 @@ msgstr ""
                         sys.exit(1)
                     total_assertions += 1
                 print(f"    [OK] [compiled] {desc:<38} -> {expected!r}")
+
+            for loc, (_, loc_cases) in extra_catalogs.items():
+                loc_smo = locales_dir / f"{loc}.smo"
+                run_command([sys.executable, str(REPO_ROOT / "scripts" / "verify_smo_alignment.py"), str(loc_smo)])
+                loc_outputs = {rt: run_runtime(rt, loc_smo, json.dumps(loc_cases)) for rt in runtimes}
+                for i, case in enumerate(loc_cases):
+                    desc = f"{loc} {case['id']} (args: {case['args']})"
+                    for rt in runtimes:
+                        got = loc_outputs[rt][i]
+                        if got != case["expected"]:
+                            print(f"\n[FAIL] Compiler-generated sMO mismatch in {rt} for '{desc}': expected {case['expected']!r}, got {got!r}", file=sys.stderr)
+                            sys.exit(1)
+                        total_assertions += 1
+                    print(f"    [OK] [compiled] {desc:<38} -> {case['expected']!r}")
     finally:
         print("\n[3/4] Cleaning build artifacts...")
         run_command("make -C runtime/core clean")
