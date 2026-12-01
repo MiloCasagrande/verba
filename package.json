@@ -5,9 +5,13 @@
   "private": true,
   "scripts": {
     "lint:md": "markdownlint-cli2 '**/*.md'",
-    "format:md": "prettier --write '**/*.md'"
+    "format:md": "prettier --write '**/*.md'",
+    "prepare": "husky"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "husky": "^9.1.7",
     "markdownlint-cli2": "^0.24.0",
     "prettier": "^3.9.10"
   }
