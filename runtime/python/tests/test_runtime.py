@@ -219,6 +219,13 @@ class TestVerbaRuntime(unittest.TestCase):
             "You have 5 items in your cart.",
         )
 
+    def test_cyclic_fallback_terminates(self):
+        cyclic_buf = bytearray(self.smo_bytes)
+        # Mutate fallback_idx of locale 0 (bytes 56..58) from 0xFFFF to 0x0000
+        struct.pack_into("<H", cyclic_buf, 56, 0x0000)
+        cat = Catalog(bytes(cyclic_buf))
+        self.assertEqual(cat.t("missing_key"), "missing_key")
+
 
 if __name__ == "__main__":
     unittest.main()

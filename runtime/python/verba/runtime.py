@@ -26,7 +26,7 @@ BIDI_PDI = "\u2069"  # Pop Directional Isolate
 
 RTL_LANGUAGES = {"ar", "he", "fa", "ur", "yi", "ps", "sd", "ug"}
 
-FALLBACK_RE = re.compile(r"\{(\$?\w+)\}")
+FALLBACK_RE = re.compile(r"\{\s*(\$?\w+)\s*\}")
 
 
 class VerbaError(Exception):
@@ -380,23 +380,36 @@ class Catalog:
         return "".join(parts)
 
     def lookup(self, context: str, id_: str) -> str | None:
-        """Fast O(1) static string resolution in default locale."""
+        """Fast static string resolution following the bounded fallback chain."""
         if not self.locales:
             return None
-        loc_entry = self.locales[self.default_locale_idx]
         h = hash_key(context, id_)
-        match = _binary_search_entry(
-            self._view,
-            loc_entry.index_table_offset,
-            loc_entry.message_count,
-            h,
-        )
-        if match is None or match[1] != EntryType.STATIC:
-            return None
-
-        entry_offset = match[0]
-        str_offset, str_len = struct.unpack_from("<HH", self._view, entry_offset + 3)
-        return self.decode_string(str_offset, str_len)
+        current_idx = self.default_locale_idx
+        for _ in range(len(self.locales)):
+            if not (0 <= current_idx < len(self.locales)):
+                break
+            loc_entry = self.locales[current_idx]
+            match = _binary_search_entry(
+                self._view,
+                loc_entry.index_table_offset,
+                loc_entry.message_count,
+                h,
+            )
+            if match is not None:
+                if match[1] != EntryType.STATIC:
+                    return None
+                str_offset, str_len = struct.unpack_from(
+                    "<HH", self._view, match[0] + 3
+                )
+                return self.decode_string(str_offset, str_len)
+            if (
+                loc_entry.fallback_idx == 0xFFFF
+                or loc_entry.fallback_idx >= len(self.locales)
+                or loc_entry.fallback_idx == current_idx
+            ):
+                break
+            current_idx = loc_entry.fallback_idx
+        return None
 
     def t(
         self,
@@ -421,7 +434,9 @@ class Catalog:
         h = hash_key(ctx, id_)
         current_idx = current_locale_idx
 
-        while 0 <= current_idx < len(self.locales):
+        for _ in range(len(self.locales)):
+            if not (0 <= current_idx < len(self.locales)):
+                break
             loc_entry = self.locales[current_idx]
             match = _binary_search_entry(
                 self._view,
@@ -452,6 +467,7 @@ class Catalog:
             if (
                 loc_entry.fallback_idx == 0xFFFF
                 or loc_entry.fallback_idx >= len(self.locales)
+                or loc_entry.fallback_idx == current_idx
             ):
                 break
             current_idx = loc_entry.fallback_idx

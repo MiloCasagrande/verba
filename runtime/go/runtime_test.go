@@ -270,3 +270,163 @@ func TestCorruptedEntryAndStringOffsets(t *testing.T) {
 		t.Errorf("LoadBytes should reject truncated EntryTypeDynamic")
 	}
 }
+
+func TestCyclicFallbackAndMultiCatalogRuntime(t *testing.T) {
+	smoPath := filepath.Join("..", "..", "testdata", "fixtures", "minimal.smo")
+	validData, err := os.ReadFile(smoPath)
+	if err != nil {
+		t.Fatalf("failed to read minimal.smo: %v", err)
+	}
+
+	// 1. Mutate fallback_idx of locale 0 (bytes 56..58) from 0xFFFF to 0x0000 (self-loop 0 -> 0)
+	cyclicData := append([]byte(nil), validData...)
+	binary.LittleEndian.PutUint16(cyclicData[56:58], 0x0000)
+
+	cat, err := verba.LoadBytes(cyclicData)
+	if err != nil {
+		t.Fatalf("LoadBytes failed on cyclic fallback fixture: %v", err)
+	}
+	if got := cat.T("missing_key"); got != "missing_key" {
+		t.Errorf("expected missing_key on cyclic fallback, got %q", got)
+	}
+	if got := cat.T("missing_key", verba.Fallback("Hi, {$name}!"), verba.Args{"name": "Ada"}); got != "Hi, Ada!" {
+		t.Errorf("expected interpolated fallback 'Hi, Ada!', got %q", got)
+	}
+
+	// 2. Multi-catalog Runtime.T routes to the requested locale's Catalog
+	bidiPath := filepath.Join("..", "..", "testdata", "fixtures", "bidi.smo")
+	bidiRaw, err := os.ReadFile(bidiPath)
+	if err != nil {
+		t.Fatalf("failed to read bidi.smo: %v", err)
+	}
+	bidiData := append([]byte(nil), bidiRaw...)
+	copy(bidiData[48:56], "ar\x00\x00\x00\x00\x00\x00")
+
+	rt := verba.NewRuntime()
+	if _, err := rt.LoadBytes(validData); err != nil {
+		t.Fatalf("rt.LoadBytes(minimal.smo) failed: %v", err)
+	}
+	if _, err := rt.LoadBytes(bidiData); err != nil {
+		t.Fatalf("rt.LoadBytes(bidi.smo) failed: %v", err)
+	}
+
+	if got := rt.T("welcome_user", verba.Args{"name": "Alice"}); got != "Welcome back, Alice!" {
+		t.Errorf("default en_US locale mismatch: got %q", got)
+	}
+	if got := rt.T("welcome_user", verba.Locale("ar"), verba.Args{"name": "Alice"}); got != "Welcome back, \u2068Alice\u2069!" {
+		t.Errorf("explicit ar locale mismatch: got %q", got)
+	}
+}
+
+// twoLocaleFixture appends a child locale (en_GB, empty, parent = locale 1)
+// in front of minimal.smo's en_US locale, producing a 2-locale directory.
+func twoLocaleFixture(t *testing.T) (data []byte, childEntryPos int) {
+	t.Helper()
+	orig, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "minimal.smo"))
+	if err != nil {
+		t.Fatalf("failed to read minimal.smo: %v", err)
+	}
+	locDirOff := binary.LittleEndian.Uint64(orig[24:32])
+	data = make([]byte, len(orig)+48)
+	copy(data, orig)
+	binary.LittleEndian.PutUint16(data[8:10], 2)
+	binary.LittleEndian.PutUint64(data[24:32], uint64(len(orig)))
+	childEntryPos = len(orig)
+	copy(data[childEntryPos:], "en_GB")
+	binary.LittleEndian.PutUint16(data[childEntryPos+8:childEntryPos+10], 1) // parent = locale 1
+	copy(data[childEntryPos+24:childEntryPos+48], orig[locDirOff:locDirOff+24])
+	return data, childEntryPos
+}
+
+func TestParentLocaleInheritanceAndBoundedChains(t *testing.T) {
+	data, childPos := twoLocaleFixture(t)
+
+	// Parent inheritance: child has no messages, so every lookup must resolve via locale 1.
+	cat, err := verba.LoadBytes(data)
+	if err != nil {
+		t.Fatalf("LoadBytes failed: %v", err)
+	}
+	if got := cat.T("hello_world"); got != "Hello, World!" {
+		t.Errorf("T() zero-option fast path must follow FallbackIdx, got %q", got)
+	}
+	if got := cat.T("hello_world", verba.Context("")); got != "Hello, World!" {
+		t.Errorf("T() with options must follow FallbackIdx, got %q", got)
+	}
+	if got, ok := cat.Lookup("", "hello_world"); !ok || got != "Hello, World!" {
+		t.Errorf("Lookup must follow FallbackIdx, got %q ok=%v", got, ok)
+	}
+	if _, ok := cat.LookupHash("", "hello_world"); !ok {
+		t.Errorf("LookupHash must follow FallbackIdx")
+	}
+
+	// Two-node cycle 0 -> 1 -> 0 must terminate.
+	cyc := append([]byte(nil), data...)
+	binary.LittleEndian.PutUint16(cyc[childPos+24+8:childPos+24+10], 0)
+	cycCat, err := verba.LoadBytes(cyc)
+	if err != nil {
+		t.Fatalf("LoadBytes failed on 2-node cycle: %v", err)
+	}
+	if got := cycCat.T("missing_key"); got != "missing_key" {
+		t.Errorf("2-node cycle: got %q", got)
+	}
+	if _, ok := cycCat.Lookup("", "missing_key"); ok {
+		t.Errorf("2-node cycle: Lookup must report not found")
+	}
+
+	// Out-of-range parent index must terminate.
+	oor := append([]byte(nil), data...)
+	binary.LittleEndian.PutUint16(oor[childPos+8:childPos+10], 0xFFFE)
+	oorCat, err := verba.LoadBytes(oor)
+	if err != nil {
+		t.Fatalf("LoadBytes failed on out-of-range parent: %v", err)
+	}
+	if got := oorCat.T("hello_world"); got != "hello_world" {
+		t.Errorf("out-of-range parent: got %q", got)
+	}
+}
+
+func TestRuntimeFallsBackToPrimaryAndInterpolatesFallback(t *testing.T) {
+	orig, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "minimal.smo"))
+	if err != nil {
+		t.Fatalf("failed to read minimal.smo: %v", err)
+	}
+	// Secondary catalog "xx" with zero messages: every key must fall through to primary.
+	locDirOff := binary.LittleEndian.Uint64(orig[24:32])
+	empty := append([]byte(nil), orig...)
+	copy(empty[locDirOff:locDirOff+8], "xx\x00\x00\x00\x00\x00\x00")
+	binary.LittleEndian.PutUint32(empty[locDirOff+10:locDirOff+14], 0)
+
+	rt := verba.NewRuntime()
+	if _, err := rt.LoadBytes(orig); err != nil {
+		t.Fatalf("load primary: %v", err)
+	}
+	if _, err := rt.LoadBytes(empty); err != nil {
+		t.Fatalf("load secondary: %v", err)
+	}
+	if got := rt.T("welcome_user", verba.Locale("xx"), verba.Args{"name": "Alice"}); got != "Welcome back, Alice!" {
+		t.Errorf("secondary miss must fall through to primary, got %q", got)
+	}
+
+	// Empty runtime still honours Fallback + Args.
+	if got := verba.NewRuntime().T("k", verba.Fallback("Hi, {$name}!"), verba.Args{"name": "Ada"}); got != "Hi, Ada!" {
+		t.Errorf("empty runtime fallback interpolation: got %q", got)
+	}
+
+	// Fallback interpolation edge cases (resolved via a catalog that misses the key).
+	cat, err := verba.LoadBytes(orig)
+	if err != nil {
+		t.Fatalf("LoadBytes: %v", err)
+	}
+	cases := []struct{ fallback, want string }{
+		{"{{name}}", "{Alice}"},
+		{"JSON { a: { $name }", "JSON { a: Alice"},
+		{"{ $name } and {unknown}", "Alice and {unknown}"},
+		{"unclosed {", "unclosed {"},
+		{"plain", "plain"},
+	}
+	for _, tc := range cases {
+		if got := cat.T("missing_key", verba.Fallback(tc.fallback), verba.Args{"name": "Alice"}); got != tc.want {
+			t.Errorf("fallback %q: got %q, want %q", tc.fallback, got, tc.want)
+		}
+	}
+}

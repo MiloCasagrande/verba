@@ -444,15 +444,27 @@ static bool binary_search_entry(const verba_catalog_t* cat,
 const char* verba_lookup(const verba_catalog_t* cat, const char* context, const char* msgid, size_t* out_len) {
     if (!cat || !msgid || cat->locale_count == 0) return NULL;
     uint64_t h = verba_hash_key(context, msgid);
-    const verba_locale_entry_t* loc = &cat->locales[0];
 
     uint32_t entry_offset = 0;
     uint8_t entry_type = 0;
-    if (!binary_search_entry(cat, loc, h, &entry_offset, &entry_type)) {
-        return NULL;
+    bool found = false;
+    size_t current_idx = 0;
+
+    for (size_t hops = 0; hops < cat->locale_count && current_idx < cat->locale_count; hops++) {
+        const verba_locale_entry_t* loc = &cat->locales[current_idx];
+        if (binary_search_entry(cat, loc, h, &entry_offset, &entry_type)) {
+            found = true;
+            break;
+        }
+        if (loc->fallback_idx == 0xFFFF ||
+            loc->fallback_idx >= cat->locale_count ||
+            loc->fallback_idx == current_idx) {
+            break;
+        }
+        current_idx = loc->fallback_idx;
     }
 
-    if (entry_type != VERBA_ENTRY_STATIC) {
+    if (!found || entry_type != VERBA_ENTRY_STATIC) {
         return NULL;
     }
 
@@ -743,11 +755,26 @@ size_t verba_resolve_args(const verba_catalog_t* cat,
     }
 
     uint64_t h = verba_hash_key(context, msgid);
-    const verba_locale_entry_t* loc = &cat->locales[0];
-
+    const verba_locale_entry_t* loc = NULL;
     uint32_t entry_offset = 0;
     uint8_t entry_type = 0;
-    if (!binary_search_entry(cat, loc, h, &entry_offset, &entry_type)) {
+    size_t current_idx = 0;
+
+    for (size_t hops = 0; hops < cat->locale_count && current_idx < cat->locale_count; hops++) {
+        const verba_locale_entry_t* cand = &cat->locales[current_idx];
+        if (binary_search_entry(cat, cand, h, &entry_offset, &entry_type)) {
+            loc = cand;
+            break;
+        }
+        if (cand->fallback_idx == 0xFFFF ||
+            cand->fallback_idx >= cat->locale_count ||
+            cand->fallback_idx == current_idx) {
+            break;
+        }
+        current_idx = cand->fallback_idx;
+    }
+
+    if (!loc) {
         strncpy(out_buf, msgid, out_buf_size - 1);
         out_buf[out_buf_size - 1] = '\0';
         return strlen(out_buf);

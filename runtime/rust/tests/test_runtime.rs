@@ -179,3 +179,35 @@ fn test_corrupted_offsets_do_not_panic() {
         Err(VerbaError::CorruptedBinary(_))
     ));
 }
+
+#[test]
+fn test_cyclic_fallback_and_parent_inheritance() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    let valid_bytes = fs::read(repo_root.join("testdata/fixtures/minimal.smo")).unwrap();
+
+    // 1. Cyclic fallback_idx (0 -> 0) must terminate immediately
+    let mut cyclic = valid_bytes.clone();
+    cyclic[56..58].copy_from_slice(&0x0000u16.to_le_bytes());
+    let cat = Catalog::from_bytes(&cyclic).unwrap();
+    assert_eq!(cat.resolve("missing_key", None, None), "missing_key");
+    assert_eq!(cat.lookup(None, "missing_key"), None);
+
+    // 2. Parent locale inheritance: locale 0 (0 msgs, fallback_idx=1) -> locale 1
+    let orig_len = valid_bytes.len();
+    let loc_dir_off = u64::from_le_bytes(valid_bytes[24..32].try_into().unwrap()) as usize;
+    let mut two_loc = vec![0u8; orig_len + 48];
+    two_loc[..orig_len].copy_from_slice(&valid_bytes);
+    two_loc[8..10].copy_from_slice(&2u16.to_le_bytes());
+    two_loc[24..32].copy_from_slice(&(orig_len as u64).to_le_bytes());
+    two_loc[orig_len..orig_len + 8].copy_from_slice(b"en_GB\0\0\0");
+    two_loc[orig_len + 8..orig_len + 10].copy_from_slice(&1u16.to_le_bytes());
+    two_loc[orig_len + 24..orig_len + 48].copy_from_slice(&valid_bytes[loc_dir_off..loc_dir_off + 24]);
+
+    let inh_cat = Catalog::from_bytes(&two_loc).unwrap();
+    assert_eq!(inh_cat.lookup(None, "hello_world"), Some("Hello, World!"));
+    assert_eq!(inh_cat.resolve("hello_world", None, None), "Hello, World!");
+}

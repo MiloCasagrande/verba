@@ -146,12 +146,12 @@ Add a test in each of the 5 runtimes (`runtime_test.go`, `runtime.test.ts`, `tes
 
 ## Done criteria
 
-- [ ] Cyclic `fallback_idx = 0` test exists and passes in under 10ms in Go, JS, Python, C, and Rust
-- [ ] C and Rust traverse valid parent `fallback_idx` chains
-- [ ] Go `Runtime.T` and JS `VerbaRuntime.t` resolve locales across multiple loaded `Catalog` instances
-- [ ] `python3 tests/verify_isomorphism.py` exits 0
-- [ ] `npm run format:md && npm run lint:md` exits 0
-- [ ] `docs/plans/README.md` status row updated
+- [x] Cyclic `fallback_idx = 0` test exists and passes in under 10ms in Go, JS, Python, C, and Rust
+- [x] C and Rust traverse valid parent `fallback_idx` chains
+- [x] Go `Runtime.T` and JS `VerbaRuntime.t` resolve locales across multiple loaded `Catalog` instances
+- [x] `python3 tests/verify_isomorphism.py` exits 0
+- [x] `npm run format:md && npm run lint:md` exits 0
+- [x] `docs/plans/README.md` status row updated
 
 ## STOP conditions
 

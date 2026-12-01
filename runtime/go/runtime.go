@@ -262,19 +262,35 @@ func hashKey(msgctxt, msgid string) uint64 {
 	return h
 }
 
+// findEntry follows the locale fallback chain from startIdx (bounded to
+// len(c.locales) hops, stopping on 0xFFFF, out-of-range, or self-referential
+// parents) and returns the first matching entry for hash h.
+func (c *Catalog) findEntry(startIdx int, h uint64) (*LocaleEntry, uint32, uint8, bool) {
+	currentIdx := startIdx
+	for hops := 0; hops < len(c.locales) && currentIdx >= 0 && currentIdx < len(c.locales); hops++ {
+		loc := &c.locales[currentIdx]
+		if entryOffset, entryType, ok := c.binarySearchEntry(loc, h); ok {
+			return loc, entryOffset, entryType, true
+		}
+		if loc.FallbackIdx == 0xFFFF || int(loc.FallbackIdx) >= len(c.locales) || int(loc.FallbackIdx) == currentIdx {
+			break
+		}
+		currentIdx = int(loc.FallbackIdx)
+	}
+	return nil, 0, 0, false
+}
+
 // LookupHash computes the hash and checks if it exists in the catalog.
 func (c *Catalog) LookupHash(msgctxt, msgid string) (uint64, bool) {
 	h := hashKey(msgctxt, msgid)
-	loc := &c.locales[c.defaultLocaleIdx]
-	_, _, ok := c.binarySearchEntry(loc, h)
+	_, _, _, ok := c.findEntry(c.defaultLocaleIdx, h)
 	return h, ok
 }
 
 // Lookup resolves a static string without heap allocation.
 func (c *Catalog) Lookup(msgctxt, msgid string) (string, bool) {
 	h := hashKey(msgctxt, msgid)
-	loc := &c.locales[c.defaultLocaleIdx]
-	entryOffset, entryType, ok := c.binarySearchEntry(loc, h)
+	_, entryOffset, entryType, ok := c.findEntry(c.defaultLocaleIdx, h)
 	if !ok || entryType != EntryTypeStatic {
 		return "", false
 	}
@@ -321,14 +337,25 @@ func (c *Catalog) binarySearchEntry(loc *LocaleEntry, targetHash uint64) (uint32
 func (c *Catalog) T(id string, options ...any) string {
 	if len(options) == 0 {
 		h := hashKey("", id)
-		loc := &c.locales[c.defaultLocaleIdx]
-		entryOffset, entryType, found := c.binarySearchEntry(loc, h)
-		if found {
+		if loc, entryOffset, entryType, found := c.findEntry(c.defaultLocaleIdx, h); found {
 			return c.resolveEntry(loc, entryOffset, entryType, nil)
 		}
 		return id
 	}
 
+	opts := parseOptions(options)
+	if res, ok := c.resolveInCatalog(id, &opts); ok {
+		return res
+	}
+
+	// In-code raw fallback
+	if opts.fallback != "" {
+		return interpolateFallback(opts.fallback, opts.args)
+	}
+	return id
+}
+
+func parseOptions(options []any) resolveOptions {
 	var opts resolveOptions
 	for _, opt := range options {
 		switch o := opt.(type) {
@@ -340,37 +367,62 @@ func (c *Catalog) T(id string, options ...any) string {
 			opts.args = o
 		}
 	}
+	return opts
+}
 
+// resolveInCatalog resolves id through this catalog's locale fallback chain
+// without applying the in-code (tier-3) fallback.
+func (c *Catalog) resolveInCatalog(id string, opts *resolveOptions) (string, bool) {
 	locIdx := c.defaultLocaleIdx
 	if opts.locale != "" {
 		if idx, ok := c.localeMap[opts.locale]; ok {
 			locIdx = idx
 		}
 	}
+	loc, entryOffset, entryType, found := c.findEntry(locIdx, hashKey(opts.context, id))
+	if !found {
+		return "", false
+	}
+	return c.resolveEntry(loc, entryOffset, entryType, opts.args), true
+}
 
-	// 1. Follow locale fallback chain
-	h := hashKey(opts.context, id)
-	currentIdx := locIdx
-
-	for currentIdx >= 0 && currentIdx < len(c.locales) {
-		loc := &c.locales[currentIdx]
-		entryOffset, entryType, found := c.binarySearchEntry(loc, h)
-		if found {
-			return c.resolveEntry(loc, entryOffset, entryType, opts.args)
-		}
-
-		// Check parent fallback in directory
-		if loc.FallbackIdx == 0xFFFF || int(loc.FallbackIdx) >= len(c.locales) {
+func interpolateFallback(fallback string, args Args) string {
+	if len(args) == 0 || !strings.ContainsRune(fallback, '{') {
+		return fallback
+	}
+	var sb strings.Builder
+	sb.Grow(len(fallback))
+	cur := 0
+	for cur < len(fallback) {
+		start := strings.IndexByte(fallback[cur:], '{')
+		if start == -1 {
+			sb.WriteString(fallback[cur:])
 			break
 		}
-		currentIdx = int(loc.FallbackIdx)
+		sb.WriteString(fallback[cur : cur+start])
+		end := strings.IndexByte(fallback[cur+start:], '}')
+		if end == -1 {
+			sb.WriteString(fallback[cur+start:])
+			break
+		}
+		if inner := strings.LastIndexByte(fallback[cur+start+1:cur+start+end], '{'); inner != -1 {
+			// A later '{' starts the real placeholder; emit the stray prefix literally.
+			sb.WriteString(fallback[cur+start : cur+start+1+inner])
+			cur += start + 1 + inner
+			continue
+		}
+		key := strings.TrimSpace(fallback[cur+start+1 : cur+start+end])
+		cleanKey := strings.TrimPrefix(key, "$")
+		if val, ok := args[cleanKey]; ok {
+			sb.WriteString(formatArgValue(val))
+		} else if val, ok := args[key]; ok {
+			sb.WriteString(formatArgValue(val))
+		} else {
+			sb.WriteString(fallback[cur+start : cur+start+end+1])
+		}
+		cur += start + end + 1
 	}
-
-	// 2. In-code raw fallback
-	if opts.fallback != "" {
-		return opts.fallback
-	}
-	return id
+	return sb.String()
 }
 
 func findSelectorValue(args Args) (any, bool) {
@@ -494,10 +546,36 @@ func (r *Runtime) LoadBytes(data []byte) (*Catalog, error) {
 	return cat, nil
 }
 
-// T resolves a message using the runtime's registered catalogs.
+// T resolves a message using the runtime's registered catalogs: the requested
+// locale's catalog first, then the primary catalog, then the in-code fallback.
 func (r *Runtime) T(id string, options ...any) string {
-	if r.primary == nil {
-		return id
+	opts := parseOptions(options)
+
+	if r.primary != nil {
+		targetLocale := opts.locale
+		if targetLocale == "" {
+			targetLocale = r.defaultLocale
+		}
+		targetOpts := opts
+		targetOpts.locale = targetLocale
+		cat, ok := r.catalogs[targetLocale]
+		if !ok {
+			cat = r.primary
+		}
+		if res, found := cat.resolveInCatalog(id, &targetOpts); found {
+			return res
+		}
+		if cat != r.primary {
+			primaryOpts := opts
+			primaryOpts.locale = r.defaultLocale
+			if res, found := r.primary.resolveInCatalog(id, &primaryOpts); found {
+				return res
+			}
+		}
 	}
-	return r.primary.T(id, options...)
+
+	if opts.fallback != "" {
+		return interpolateFallback(opts.fallback, opts.args)
+	}
+	return id
 }

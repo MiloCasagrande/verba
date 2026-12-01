@@ -207,7 +207,7 @@ function interpolateFallback(
   args?: Record<string, unknown> | unknown[]
 ): string {
   if (!args) return fallback;
-  return fallback.replace(/{(\$?\w+)}/g, (match, key) => {
+  return fallback.replace(/\{\s*(\$?\w+)\s*\}/g, (match, key) => {
     const cleanKey = key.startsWith("$") ? key.slice(1) : key;
     if (Array.isArray(args)) {
       const idx = Number(cleanKey);
@@ -414,44 +414,18 @@ export class Catalog {
     return result;
   }
 
-  lookup(context: string, id: string): string | null {
-    const h = hashKey(context, id);
-    const loc = this.locales[this.defaultLocaleIdx];
-    if (!loc) return null;
-    const entry = binarySearchEntry(
-      loc.indexView,
-      loc.messageCount,
-      h,
-      this.dataView,
-      loc.indexTableOffset
-    );
-    if (!entry || entry.entryType !== EntryType.Static) {
-      return null;
-    }
-    const strOffset = this.dataView.getUint16(entry.entryOffset + 3, true);
-    const strLen = this.dataView.getUint16(entry.entryOffset + 5, true);
-    return this.decodeString(strOffset, strLen);
-  }
-
-  t(
-    id: string,
-    arg1?: Record<string, unknown> | unknown[] | ResolveOptions,
-    arg2?: ResolveOptions
-  ): string {
-    const { args, options } = parseArgsAndOptions(arg1, arg2);
-    const context = options.context ?? "";
-    const targetLocale = options.locale;
-    const fallback = options.fallback;
-
-    let locIdx = this.defaultLocaleIdx;
-    if (targetLocale && this.localeMap.has(targetLocale)) {
-      locIdx = this.localeMap.get(targetLocale)!;
-    }
-
-    const h = hashKey(context, id);
-    let currentIdx = locIdx;
-
-    while (currentIdx >= 0 && currentIdx < this.locales.length) {
+  private findEntry(
+    startIdx: number,
+    h: bigint
+  ): { loc: LocaleEntry; entryOffset: number; entryType: number } | null {
+    let currentIdx = startIdx;
+    for (
+      let hops = 0;
+      hops < this.locales.length &&
+      currentIdx >= 0 &&
+      currentIdx < this.locales.length;
+      hops++
+    ) {
       const loc = this.locales[currentIdx];
       const entry = binarySearchEntry(
         loc.indexView,
@@ -461,36 +435,77 @@ export class Catalog {
         loc.indexTableOffset
       );
       if (entry) {
-        const isRTL = loc.isRTL || (this.flags & Flags.BiDiAuto) !== 0;
-        switch (entry.entryType) {
-          case EntryType.Static: {
-            const strOffset = this.dataView.getUint16(entry.entryOffset + 3, true);
-            const strLen = this.dataView.getUint16(entry.entryOffset + 5, true);
-            return this.decodeString(strOffset, strLen);
-          }
-          case EntryType.Parameterized: {
-            return this.interpolateVariant(entry.entryOffset, args, isRTL);
-          }
-          case EntryType.Dynamic: {
-            const selVal = findSelectorValue(args);
-            const category = evaluateCategory(loc.id, this.cldrBytecode, selVal);
-            const varOffset = this.dataView.getUint16(
-              entry.entryOffset + category * 2,
-              true
-            );
-            return this.interpolateVariant(varOffset, args, isRTL);
-          }
-        }
+        return { loc, ...entry };
       }
-
-      if (loc.fallbackIdx === 0xffff || loc.fallbackIdx >= this.locales.length) {
+      if (
+        loc.fallbackIdx === 0xffff ||
+        loc.fallbackIdx >= this.locales.length ||
+        loc.fallbackIdx === currentIdx
+      ) {
         break;
       }
       currentIdx = loc.fallbackIdx;
     }
+    return null;
+  }
 
-    if (fallback !== undefined) {
-      return interpolateFallback(fallback, args);
+  lookup(context: string, id: string): string | null {
+    const hit = this.findEntry(this.defaultLocaleIdx, hashKey(context, id));
+    if (!hit || hit.entryType !== EntryType.Static) {
+      return null;
+    }
+    const strOffset = this.dataView.getUint16(hit.entryOffset + 3, true);
+    const strLen = this.dataView.getUint16(hit.entryOffset + 5, true);
+    return this.decodeString(strOffset, strLen);
+  }
+
+  /**
+   * Resolves through this catalog's locale fallback chain without applying the
+   * in-code (tier-3) fallback. Returns null when no locale in the chain matches.
+   */
+  resolveMessage(
+    id: string,
+    args?: Record<string, unknown> | unknown[],
+    context: string = "",
+    targetLocale?: string
+  ): string | null {
+    let locIdx = this.defaultLocaleIdx;
+    if (targetLocale && this.localeMap.has(targetLocale)) {
+      locIdx = this.localeMap.get(targetLocale)!;
+    }
+    const hit = this.findEntry(locIdx, hashKey(context, id));
+    if (!hit) return null;
+    const { loc, entryOffset, entryType } = hit;
+    const isRTL = loc.isRTL || (this.flags & Flags.BiDiAuto) !== 0;
+    switch (entryType) {
+      case EntryType.Static: {
+        const strOffset = this.dataView.getUint16(entryOffset + 3, true);
+        const strLen = this.dataView.getUint16(entryOffset + 5, true);
+        return this.decodeString(strOffset, strLen);
+      }
+      case EntryType.Parameterized:
+        return this.interpolateVariant(entryOffset, args, isRTL);
+      case EntryType.Dynamic: {
+        const selVal = findSelectorValue(args);
+        const category = evaluateCategory(loc.id, this.cldrBytecode, selVal);
+        const varOffset = this.dataView.getUint16(entryOffset + category * 2, true);
+        return this.interpolateVariant(varOffset, args, isRTL);
+      }
+      default:
+        return null;
+    }
+  }
+
+  t(
+    id: string,
+    arg1?: Record<string, unknown> | unknown[] | ResolveOptions,
+    arg2?: ResolveOptions
+  ): string {
+    const { args, options } = parseArgsAndOptions(arg1, arg2);
+    const hit = this.resolveMessage(id, args, options.context ?? "", options.locale);
+    if (hit !== null) return hit;
+    if (options.fallback !== undefined) {
+      return interpolateFallback(options.fallback, args);
     }
     return id;
   }
@@ -551,18 +566,22 @@ export class VerbaRuntime {
     arg1?: Record<string, unknown> | unknown[] | ResolveOptions,
     arg2?: ResolveOptions
   ): string {
-    if (!this.primary) {
-      const { options } = parseArgsAndOptions(arg1, arg2);
-      return options.fallback ?? id;
-    }
-
     const { args, options } = parseArgsAndOptions(arg1, arg2);
-    const resolvedOpts: ResolveOptions = {
-      ...options,
-      locale: options.locale ?? this.currentLocale,
-    };
-
-    return this.primary.t(id, args, resolvedOpts);
+    if (this.primary) {
+      const effectiveLocale = options.locale || this.currentLocale;
+      const context = options.context ?? "";
+      const target = this.catalogs.get(effectiveLocale) ?? this.primary;
+      const hit = target.resolveMessage(id, args, context, effectiveLocale);
+      if (hit !== null) return hit;
+      if (target !== this.primary) {
+        const primaryHit = this.primary.resolveMessage(id, args, context);
+        if (primaryHit !== null) return primaryHit;
+      }
+    }
+    if (options.fallback !== undefined) {
+      return interpolateFallback(options.fallback, args);
+    }
+    return id;
   }
 
   T(

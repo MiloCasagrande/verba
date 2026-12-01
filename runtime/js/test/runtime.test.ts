@@ -196,3 +196,35 @@ test("BiDi parameter isolation in RTL or FlagBiDiAuto", () => {
   assert.strictEqual(isolated, "Welcome back, \u2068Bob\u2069!");
 });
 
+test("Cyclic fallback_idx terminates and VerbaRuntime routes across catalogs", () => {
+  const validBuffer = loadFixtureBuffer();
+  const cyclicBuffer = validBuffer.slice(0);
+  // Mutate fallback_idx of locale 0 (bytes 56..58) from 0xFFFF to 0x0000
+  new DataView(cyclicBuffer).setUint16(56, 0x0000, true);
+
+  const cyclicCatalog = new Catalog(cyclicBuffer);
+  assert.strictEqual(cyclicCatalog.t("missing_key"), "missing_key");
+
+  // Multi-catalog VerbaRuntime routing (minimal.smo as en_US, bidi.smo as ar)
+  const bidiBuf = fs.readFileSync(
+    path.resolve(__dirname, "../../../testdata/fixtures/bidi.smo")
+  );
+  const bidiAb = bidiBuf.buffer.slice(
+    bidiBuf.byteOffset,
+    bidiBuf.byteOffset + bidiBuf.byteLength
+  );
+  new Uint8Array(bidiAb, 48, 8).set([0x61, 0x72, 0, 0, 0, 0, 0, 0]); // "ar"
+
+  const rt = new VerbaRuntime(validBuffer);
+  rt.loadBytes(bidiAb);
+
+  assert.strictEqual(
+    rt.t("welcome_user", { name: "Alice" }),
+    "Welcome back, Alice!"
+  );
+  assert.strictEqual(
+    rt.t("welcome_user", { name: "Alice" }, { locale: "ar" }),
+    "Welcome back, \u2068Alice\u2069!"
+  );
+});
+

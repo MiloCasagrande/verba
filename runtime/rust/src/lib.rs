@@ -234,9 +234,30 @@ impl<'a> Catalog<'a> {
     /// Looks up a static string with zero allocations.
     /// Returns borrowed slice directly from binary data.
     pub fn lookup(&self, context: Option<&str>, msgid: &str) -> Option<&'a str> {
-        let loc = self.locales.first()?;
+        if self.locales.is_empty() {
+            return None;
+        }
         let target_hash = hash_key(context, msgid);
-        let (entry_offset, entry_type) = self.binary_search_entry(loc, target_hash)?;
+        let mut current_idx = 0usize;
+        let mut found = None;
+
+        for _ in 0..self.locales.len() {
+            if current_idx >= self.locales.len() {
+                break;
+            }
+            let loc = &self.locales[current_idx];
+            if let Some((entry_offset, entry_type)) = self.binary_search_entry(loc, target_hash) {
+                found = Some((entry_offset, entry_type));
+                break;
+            }
+            let next_idx = loc.fallback_idx as usize;
+            if loc.fallback_idx == 0xFFFF || next_idx >= self.locales.len() || next_idx == current_idx {
+                break;
+            }
+            current_idx = next_idx;
+        }
+
+        let (entry_offset, entry_type) = found?;
 
         if entry_type != ENTRY_TYPE_STATIC {
             return None;
@@ -277,12 +298,34 @@ impl<'a> Catalog<'a> {
         let empty_map = HashMap::new();
         let args_map = args.unwrap_or(&empty_map);
 
-        let Some(loc) = self.locales.first() else {
+        if self.locales.is_empty() {
             return Cow::Borrowed(msgid);
-        };
+        }
 
         let target_hash = hash_key(context, msgid);
-        let Some((entry_offset, entry_type)) = self.binary_search_entry(loc, target_hash) else {
+        let mut current_idx = 0usize;
+        let mut found = None;
+
+        for _ in 0..self.locales.len() {
+            if current_idx >= self.locales.len() {
+                break;
+            }
+            let cand = &self.locales[current_idx];
+            if let Some((entry_offset, entry_type)) = self.binary_search_entry(cand, target_hash) {
+                found = Some((cand, entry_offset, entry_type));
+                break;
+            }
+            let next_idx = cand.fallback_idx as usize;
+            if cand.fallback_idx == 0xFFFF
+                || next_idx >= self.locales.len()
+                || next_idx == current_idx
+            {
+                break;
+            }
+            current_idx = next_idx;
+        }
+
+        let Some((loc, entry_offset, entry_type)) = found else {
             return Cow::Borrowed(msgid);
         };
 

@@ -190,6 +190,45 @@ static int test_corrupted_offsets(const char* smo_path) {
     TEST_ASSERT(verba_load_bytes(bad_type, (size_t)sz) == NULL, "unknown entry_type rejected");
     free(bad_type);
 
+    /* 4. Cyclic fallback_idx (0 -> 0) must terminate immediately */
+    uint8_t* cyclic = (uint8_t*)malloc((size_t)sz);
+    TEST_ASSERT(cyclic != NULL, "malloc cyclic");
+    memcpy(cyclic, buf, (size_t)sz);
+    cyclic[56] = 0x00;
+    cyclic[57] = 0x00;
+    verba_catalog_t* cyclic_cat = verba_load_bytes(cyclic, (size_t)sz);
+    TEST_ASSERT(cyclic_cat != NULL, "load cyclic fallback catalog");
+    const char* cyc_res = verba_resolve(cyclic_cat, "missing_key", NULL, NULL);
+    TEST_ASSERT(cyc_res != NULL && strcmp(cyc_res, "missing_key") == 0, "cyclic fallback returns missing_key without hanging");
+    verba_free(cyclic_cat);
+    free(cyclic);
+
+    /* 5. Parent locale inheritance: locale 0 (0 msgs, fallback_idx=1) -> locale 1 */
+    size_t ext_sz = (size_t)sz + 48;
+    uint8_t* two_loc = (uint8_t*)calloc(1, ext_sz);
+    TEST_ASSERT(two_loc != NULL, "calloc two_loc 48");
+    memcpy(two_loc, buf, (size_t)sz);
+    two_loc[8] = 2;
+    two_loc[9] = 0;
+    two_loc[24] = (uint8_t)(sz & 0xFF);
+    two_loc[25] = (uint8_t)((sz >> 8) & 0xFF);
+    two_loc[26] = (uint8_t)((sz >> 16) & 0xFF);
+    two_loc[27] = (uint8_t)((sz >> 24) & 0xFF);
+    memcpy(two_loc + sz, "en_GB\0\0\0", 8);
+    two_loc[sz + 8] = 1;
+    two_loc[sz + 9] = 0;
+    memcpy(two_loc + sz + 24, buf + loc_dir_off, 24);
+
+    verba_catalog_t* inh_cat = verba_load_bytes(two_loc, ext_sz);
+    TEST_ASSERT(inh_cat != NULL, "load 2-locale inheritance catalog");
+    size_t inh_len = 0;
+    const char* inh_lk = verba_lookup(inh_cat, NULL, "hello_world", &inh_len);
+    TEST_ASSERT(inh_lk != NULL && inh_len == 13 && strncmp(inh_lk, "Hello, World!", 13) == 0, "verba_lookup traverses fallback_idx");
+    const char* inh_rs = verba_resolve(inh_cat, "hello_world", NULL, NULL);
+    TEST_ASSERT(inh_rs != NULL && strcmp(inh_rs, "Hello, World!") == 0, "verba_resolve traverses fallback_idx");
+    verba_free(inh_cat);
+    free(two_loc);
+
     free(buf);
     return 0;
 }
