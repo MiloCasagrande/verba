@@ -71,7 +71,7 @@ var extractCmd = &cobra.Command{
 		if err := os.MkdirAll(localesDir, 0755); err == nil {
 			potContent, err := po.GeneratePOT(messages, cfg.SourceLocale)
 			if err == nil {
-				_ = os.WriteFile(filepath.Join(localesDir, "messages.pot"), []byte(potContent), 0644)
+				_ = writePOT(filepath.Join(localesDir, "messages.pot"), potContent)
 			}
 		}
 
@@ -178,7 +178,7 @@ var mergeCmd = &cobra.Command{
 			return fmt.Errorf("generating POT: %w", err)
 		}
 		potPath := filepath.Join(localesDir, "messages.pot")
-		if err := os.WriteFile(potPath, []byte(potContent), 0644); err != nil {
+		if err := writePOT(potPath, potContent); err != nil {
 			return fmt.Errorf("updating master POT: %w", err)
 		}
 
@@ -237,6 +237,44 @@ var mergeCmd = &cobra.Command{
 		cmd.Printf("verba: synchronized POT and merged %d locale file(s)\n", mergedCount)
 		return nil
 	},
+}
+
+// potDateFields are the header fields regenerated on every extraction.
+var potDateFields = []string{`"POT-Creation-Date:`, `"PO-Revision-Date:`}
+
+// writePOT writes content to path unless the existing file differs from it
+// only in its header dates, so re-extracting unchanged sources leaves the
+// committed template untouched.
+func writePOT(path, content string) error {
+	if existing, err := os.ReadFile(path); err == nil && stripPOTDates(string(existing)) == stripPOTDates(content) {
+		return nil
+	}
+
+	return os.WriteFile(path, []byte(content), 0644)
+}
+
+// stripPOTDates removes the regenerated date header lines from a POT.
+func stripPOTDates(pot string) string {
+	lines := strings.Split(pot, "\n")
+	kept := lines[:0]
+	for _, line := range lines {
+		if isPOTDateLine(line) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+
+	return strings.Join(kept, "\n")
+}
+
+func isPOTDateLine(line string) bool {
+	for _, field := range potDateFields {
+		if strings.HasPrefix(line, field) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // loadConfig reads the project config, using defaults only when the file

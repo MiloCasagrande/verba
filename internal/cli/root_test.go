@@ -68,6 +68,68 @@ func Run() {
 	}
 }
 
+// A re-extract with unchanged messages must not touch the POT, even when
+// its header dates are older: otherwise the CI template-sync check fails.
+func TestExtractKeepsUnchangedPOT(t *testing.T) {
+	tempDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tempDir, "verba.config.json"), []byte(`{"markers": ["t"]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tempDir, "app.go"), []byte(`package app
+func Run() {
+	msg := t("Hello CLI")
+}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	origDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(origDir)
+
+	if err := os.Chdir(tempDir); err != nil {
+		t.Fatal(err)
+	}
+
+	rootCmd.SetOut(&bytes.Buffer{})
+	rootCmd.SetArgs([]string{"extract"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("first extract failed: %v", err)
+	}
+
+	potPath := filepath.Join(tempDir, "locales", "messages.pot")
+	data, err := os.ReadFile(potPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var lines []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, `"POT-Creation-Date:`) || strings.HasPrefix(line, `"PO-Revision-Date:`) {
+			line = line[:strings.Index(line, ":")+1] + ` 2000-01-01 00:00+0000\n"`
+		}
+		lines = append(lines, line)
+	}
+	committed := strings.Join(lines, "\n")
+	if err := os.WriteFile(potPath, []byte(committed), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	rootCmd.SetArgs([]string{"extract"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("second extract failed: %v", err)
+	}
+
+	got, err := os.ReadFile(potPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != committed {
+		t.Errorf("POT rewritten with no message changes:\n%s", got)
+	}
+}
+
 func TestInitCommand(t *testing.T) {
 	tempDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(tempDir, "verba.config.json"), []byte(`{"markers": ["t"]}`), 0644); err != nil {
