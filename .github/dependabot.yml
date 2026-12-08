@@ -11,6 +11,10 @@ updates:
     directories: ["/", "/runtime/js"]
     schedule:
       interval: weekly
+    ignore:
+      # Keep the Node types at the oldest supported Node major (24).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: build
       include: scope

@@ -15,7 +15,7 @@ By participating you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 Requirements:
 
 - Go 1.27+
-- Node.js 22.12+ and npm
+- Node.js 24+ and npm
 - Python 3.10+
 - Rust (stable)
 - A C99 compiler (`clang`) and `make`
