@@ -130,7 +130,11 @@ In `internal/extractor/extractor.go`:
    - **Standard markers** (`_`, `_c`, `t`, `T`, `translate`, `msg`): `arg[0]` is `ID`; if `arg[1]` is a string literal and `arg[2]` is numeric/expression or marker is 3-arg plural, treat `arg[1]` as `Context` (for 2 string args) or parse `{ context: "...", vars: [...] }` from options in `arg[1:]`.
 2. Add `varsRegex = regexp.MustCompile(`vars\s*:\s*\[([^\]]*)\]`)` (and Python `"vars"\s*:\s*\[([^\]]*)\]`) to extract call-site `vars: ["$gender", "$case"]` from options objects in JS/TS and Python, merging them into `msg.LatentVars`.
 
-**Verify**: `go test -v ./internal/extractor/...` $\rightarrow$ exits 0.
+3. Re-add `"_"`, `"_p"`, `"_n"` and `"_c"` to `DefaultConfig().Markers` in `internal/config/config.go`. Plan 029 removed them because the extractor read every marker as `(msgid, context)`. Do this only once the signature handling above lands.
+4. In `decodeMarkerEntry` (`internal/config/config.go`), accept the `args` signature of marker objects (see `docs/specs/discovery_and_boundaries.md` §1.2). It is currently rejected with an error.
+5. In `extractJSTS` and `extractPython`, match the marker against the called member (the last segment), as `extractGo` does. Today the first segment is used, so `_.startCase("x")` matches the `_` marker.
+
+**Verify**: `go test -v ./internal/extractor/... ./internal/config/...` $\rightarrow$ exits 0.
 
 ### Step 3: Update `checker.ExtractVariables` to Match Both `$var` and `{var}` Placeholders Symmetrically
 

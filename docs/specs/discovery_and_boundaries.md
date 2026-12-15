@@ -21,6 +21,8 @@ To distinguish translatable strings from ordinary literals, Verba recognizes ded
 | `_n`   | **Count-Plural** | Dual-mode count-based pluralization.      | `_n("{ $count } item", "{ $count } items", count)` | `msgid ...`<br>`msgid_plural ...`               |
 | `_c`   | **Commented**    | String with explicit translator guidance. | `_c("Label on login button", "Sign In")`           | `#. Label on login button`<br>`msgid "Sign In"` |
 
+> **Implementation status**: the default marker set currently is `t`, `translate`, `msg` and `verba.T`, all read as `(msgid, context)`. The markers in the table above, and the `args` signatures in §1.2, are accepted only after Plan 034 lands. Until then a marker object with `args` is a configuration error.
+
 ### 1.2 Configurable & Overridable Markers
 
 To accommodate non-English development teams or project conventions, marker identifiers and argument mappings are configurable in `verba.config.json`:

@@ -74,6 +74,18 @@ Verba operates with zero configuration by default (scanning standard source exte
 | `include`       | `string[]` | Glob patterns             | File patterns to scan for strings.                                            |
 | `ignore`        | `string[]` | Glob patterns             | Directory and file patterns ignored during extraction.                        |
 
+Markers are strings, or objects with a `name` key (`{ "name": "t" }`). Keys also accept snake_case (`source_locale`, `locales_dir`, `include_patterns`, `exclude_patterns`).
+
+Settings resolve as CLI flags, then environment variables, then `verba.config.json`, then defaults:
+
+| Setting       | Flag              | Environment           |
+| :------------ | :---------------- | :-------------------- |
+| Config file   | `--config`, `-c`  | -                     |
+| Locales dir   | `--locales-dir`   | `VERBA_LOCALES_DIR`   |
+| Source locale | `--source-locale` | `VERBA_SOURCE_LOCALE` |
+
+`--config` makes the config file's directory the project root. Locale arguments such as `fr`, `pt_BR` or `sr@latin` must not contain path separators, and the locales directory must stay inside the project root. Verba refuses to follow symlinked `.po` files and locale directories.
+
 ---
 
 ## 3. Annotating Source Code

@@ -52,6 +52,8 @@ The source codebase does not need to be written in English. The configuration de
 }
 ```
 
+> **Implementation status**: `args` signatures in marker objects are rejected until Plan 034 lands; marker objects accept only `name`.
+
 When a French developer authors `_("Bienvenue { $name }")`, this string becomes the base `msgid` in the generated POT file.
 
 ---

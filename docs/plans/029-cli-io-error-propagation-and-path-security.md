@@ -154,6 +154,17 @@ In `internal/cli/root.go`:
 
 - Stop and report if any existing CLI test in `internal/cli/root_test.go` or `tests/test_ci_action.sh` breaks.
 
+## Post-implementation review notes
+
+A review of the implementing commit changed these points:
+
+- Default `Markers` stay `["t", "translate", "msg", "verba.T"]`. Plan 034 re-adds `_`, `_p`, `_n` and `_c`, because the extractor reads every marker as `(msgid, context)`.
+- A marker object accepts only `name`. An `args` signature or any other key is a load error until Plan 034 implements signatures.
+- Locale identifiers match `^[a-zA-Z0-9]{2,8}([-_][a-zA-Z0-9]{1,8})*(@[a-zA-Z0-9]+)?$`, so gettext modifiers such as `sr@latin` are valid. The source locale is validated after flag, env and config are merged.
+- `discoverPOFiles` returns `poCatalog{path, locale}`. The locale comes from the layout: `<locale>.po` or `<locale>/LC_MESSAGES/messages.po`.
+- Symlinked `.po` files and symlinked locale directories are errors in `check`, `compile` and `merge`. Symlinks to other files are ignored.
+- `--config` makes the config file's directory the project root, which also sets the extraction scope.
+
 ## Maintenance notes
 
 - All future CLI subcommands must use `loadProjectConfig(cmd)` and `resolveLocalesDir(root, cfg.LocalesDir)` rather than calling `filepath.Join` directly on untrusted paths.
