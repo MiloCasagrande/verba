@@ -483,6 +483,8 @@ func clearRootFlags() {
 
 func resetRootFlags(t *testing.T) {
 	t.Helper()
+	t.Setenv("VERBA_LOCALES_DIR", "")
+	t.Setenv("VERBA_SOURCE_LOCALE", "")
 	clearRootFlags()
 	t.Cleanup(clearRootFlags)
 }
@@ -518,14 +520,22 @@ func TestRejectPathTraversalLocale(t *testing.T) {
 			rootCmd.SetOut(&buf)
 			rootCmd.SetErr(&buf)
 			rootCmd.SetArgs([]string{sub, loc})
-			if err := rootCmd.Execute(); err == nil {
+			err := rootCmd.Execute()
+			if err == nil {
 				t.Errorf("%s %q unexpectedly succeeded", sub, loc)
+			} else if !strings.Contains(err.Error(), "invalid locale identifier") {
+				t.Errorf("%s %q: expected locale validation error, got: %v", sub, loc, err)
 			}
 		}
 	}
 
-	if _, err := os.Stat(filepath.Join(parentDir, "evil.po")); !os.IsNotExist(err) {
-		t.Fatalf("path traversal created file outside project root")
+	for _, escaped := range []string{
+		filepath.Join(parentDir, "evil.po"),
+		filepath.Join(projDir, "evil.po"),
+	} {
+		if _, err := os.Stat(escaped); !os.IsNotExist(err) {
+			t.Fatalf("path traversal created file outside locales dir: %s", escaped)
+		}
 	}
 
 	// Reject escaping localesDir in config across all 5 subcommands.
@@ -826,5 +836,134 @@ func TestMergePropagatesReadError(t *testing.T) {
 	info, err := os.Stat(badPOPath)
 	if err != nil || !info.IsDir() {
 		t.Fatalf("expected %s to remain an untouched directory", badPOPath)
+	}
+}
+
+func TestValidateLocaleTagAcceptsModifiers(t *testing.T) {
+	for _, ok := range []string{"en", "pt_BR", "zh-Hant", "sr@latin", "ca@valencia", "be@tarask"} {
+		if err := validateLocaleTag(ok); err != nil {
+			t.Errorf("validateLocaleTag(%q) rejected: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"../x", "a/b", `a\b`, "sr@", "sr@a/b", "@latin", "en\nx"} {
+		if err := validateLocaleTag(bad); err == nil {
+			t.Errorf("validateLocaleTag(%q) unexpectedly accepted", bad)
+		}
+	}
+}
+
+func TestSourceLocaleValidatedFromEnvAndConfig(t *testing.T) {
+	resetRootFlags(t)
+
+	projDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(projDir, "main.go"), []byte("package main\nfunc main() { _ = t(\"Hi\") }\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	origDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(origDir)
+	if err := os.Chdir(projDir); err != nil {
+		t.Fatal(err)
+	}
+
+	cfgPath := filepath.Join(projDir, "verba.config.json")
+	if err := os.WriteFile(cfgPath, []byte(`{"markers": ["t"], "sourceLocale": "../evil"}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	rootCmd.SetOut(&bytes.Buffer{})
+	rootCmd.SetErr(&bytes.Buffer{})
+	rootCmd.SetArgs([]string{"extract"})
+	if err := rootCmd.Execute(); err == nil {
+		t.Errorf("expected extract to reject invalid sourceLocale from config")
+	}
+
+	if err := os.WriteFile(cfgPath, []byte(`{"markers": ["t"]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VERBA_SOURCE_LOCALE", "../evil")
+	rootCmd.SetArgs([]string{"extract"})
+	if err := rootCmd.Execute(); err == nil {
+		t.Errorf("expected extract to reject invalid VERBA_SOURCE_LOCALE")
+	}
+}
+
+func TestCompileFlatPOUnderLCMessagesDir(t *testing.T) {
+	resetRootFlags(t)
+
+	projDir := t.TempDir()
+	localesDir := filepath.Join(projDir, "po", "LC_MESSAGES")
+	if err := os.MkdirAll(localesDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "verba.config.json"), []byte(`{"markers": ["t"], "localesDir": "po/LC_MESSAGES"}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "main.go"), []byte("package main\nfunc main() { _ = t(\"Hi\") }\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	origDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(origDir)
+	if err := os.Chdir(projDir); err != nil {
+		t.Fatal(err)
+	}
+
+	rootCmd.SetOut(&bytes.Buffer{})
+	rootCmd.SetErr(&bytes.Buffer{})
+	rootCmd.SetArgs([]string{"init", "fr"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("init failed: %v", err)
+	}
+	rootCmd.SetArgs([]string{"compile", "fr"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("compile fr failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(localesDir, "fr.smo")); err != nil {
+		t.Fatalf("expected fr.smo: %v", err)
+	}
+}
+
+func TestRejectSymlinkedLocaleDir(t *testing.T) {
+	resetRootFlags(t)
+
+	sharedDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(sharedDir, "LC_MESSAGES"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	projDir := t.TempDir()
+	localesDir := filepath.Join(projDir, "locales")
+	if err := os.MkdirAll(localesDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sharedDir, filepath.Join(localesDir, "fr")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "verba.config.json"), []byte(`{"markers": ["t"]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "main.go"), []byte("package main\nfunc main() { _ = t(\"Hi\") }\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	origDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(origDir)
+	if err := os.Chdir(projDir); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{{"check"}, {"compile"}, {"merge"}} {
+		rootCmd.SetOut(&bytes.Buffer{})
+		rootCmd.SetErr(&bytes.Buffer{})
+		rootCmd.SetArgs(args)
+		if err := rootCmd.Execute(); err == nil {
+			t.Errorf("%v unexpectedly succeeded with symlinked locale dir", args)
+		}
 	}
 }

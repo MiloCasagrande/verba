@@ -37,10 +37,16 @@ func Execute() {
 	}
 }
 
+const (
+	flagConfig       = "config"
+	flagLocalesDir   = "locales-dir"
+	flagSourceLocale = "source-locale"
+)
+
 func init() {
-	rootCmd.PersistentFlags().StringP("config", "c", "", "Path to verba.config.json")
-	rootCmd.PersistentFlags().String("locales-dir", "", "Override locales directory")
-	rootCmd.PersistentFlags().String("source-locale", "", "Override source locale")
+	rootCmd.PersistentFlags().StringP(flagConfig, "c", "", "Path to verba.config.json; its directory becomes the project root")
+	rootCmd.PersistentFlags().String(flagLocalesDir, "", "Override locales directory")
+	rootCmd.PersistentFlags().String(flagSourceLocale, "", "Override source locale")
 
 	rootCmd.AddCommand(extractCmd)
 	rootCmd.AddCommand(initCmd)
@@ -49,11 +55,11 @@ func init() {
 	rootCmd.AddCommand(compileCmd)
 }
 
-var localeTagRegex = regexp.MustCompile(`^[a-zA-Z0-9]{2,8}([-_][a-zA-Z0-9]{1,8})*$`)
+var localeTagRegex = regexp.MustCompile(`^[a-zA-Z0-9]{2,8}([-_][a-zA-Z0-9]{1,8})*(@[a-zA-Z0-9]+)?$`)
 
 func validateLocaleTag(locale string) error {
 	if !localeTagRegex.MatchString(locale) {
-		return fmt.Errorf("invalid locale identifier %q: must be a valid BCP 47 tag without path separators", locale)
+		return fmt.Errorf("invalid locale identifier %q: must be a BCP 47 tag or gettext locale (optional @modifier) without path separators", locale)
 	}
 	return nil
 }
@@ -137,14 +143,14 @@ func resolveLocalesDir(root, localesDir string) (string, error) {
 }
 
 func loadProjectConfig(cmd *cobra.Command) (string, *config.Config, error) {
-	cfgPath, err := cmd.Flags().GetString("config")
+	cfgPath, err := cmd.Flags().GetString(flagConfig)
 	if err != nil {
 		return "", nil, fmt.Errorf("reading --config flag: %w", err)
 	}
 
 	var root string
 	var cfg *config.Config
-	if cmd.Flags().Changed("config") {
+	if cmd.Flags().Changed(flagConfig) {
 		if strings.TrimSpace(cfgPath) == "" {
 			return "", nil, fmt.Errorf("--config path must not be empty")
 		}
@@ -170,15 +176,15 @@ func loadProjectConfig(cmd *cobra.Command) (string, *config.Config, error) {
 
 	cfg.ApplyEnvOverrides()
 
-	if cmd.Flags().Changed("locales-dir") {
-		localesDir, err := cmd.Flags().GetString("locales-dir")
+	if cmd.Flags().Changed(flagLocalesDir) {
+		localesDir, err := cmd.Flags().GetString(flagLocalesDir)
 		if err != nil {
 			return "", nil, fmt.Errorf("reading --locales-dir flag: %w", err)
 		}
 		cfg.LocalesDir = localesDir
 	}
-	if cmd.Flags().Changed("source-locale") {
-		sourceLocale, err := cmd.Flags().GetString("source-locale")
+	if cmd.Flags().Changed(flagSourceLocale) {
+		sourceLocale, err := cmd.Flags().GetString(flagSourceLocale)
 		if err != nil {
 			return "", nil, fmt.Errorf("reading --source-locale flag: %w", err)
 		}
@@ -187,6 +193,10 @@ func loadProjectConfig(cmd *cobra.Command) (string, *config.Config, error) {
 			return "", nil, fmt.Errorf("invalid --source-locale: %w", err)
 		}
 		cfg.SourceLocale = sourceLocale
+	}
+
+	if err := validateLocaleTag(cfg.SourceLocale); err != nil {
+		return "", nil, fmt.Errorf("invalid source locale: %w", err)
 	}
 
 	return root, cfg, nil
@@ -471,7 +481,7 @@ func loadConfig(root string) (*config.Config, error) {
 // poFileLocale returns the locale of a PO file laid out as <locale>.po or
 // <locale>/LC_MESSAGES/messages.po.
 func poFileLocale(path string) string {
-	if filepath.Base(filepath.Dir(path)) == "LC_MESSAGES" {
+	if filepath.Base(path) == "messages.po" && filepath.Base(filepath.Dir(path)) == "LC_MESSAGES" {
 		return filepath.Base(filepath.Dir(filepath.Dir(path)))
 	}
 	return strings.TrimSuffix(filepath.Base(path), ".po")
@@ -489,7 +499,8 @@ func discoverPOFiles(localesDir string) ([]string, error) {
 	for _, entry := range entries {
 		entryPath := filepath.Join(localesDir, entry.Name())
 		if entry.Type()&fs.ModeSymlink != 0 {
-			if strings.HasSuffix(entry.Name(), ".po") {
+			// Symlinked catalogs and locale directories could point outside the project.
+			if target, err := os.Stat(entryPath); strings.HasSuffix(entry.Name(), ".po") || (err == nil && target.IsDir()) {
 				return nil, fmt.Errorf("refusing to follow symlink at %s", entryPath)
 			}
 			continue
