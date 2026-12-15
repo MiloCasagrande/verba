@@ -154,3 +154,88 @@ func TestDiscoverRoot_NotFound(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigFile_SnakeCaseAndMarkerObjects(t *testing.T) {
+	tmpDir := t.TempDir()
+	configPath := filepath.Join(tmpDir, "verba.config.json")
+	content := `{
+    "source_locale": "fr_FR",
+    "target_locales": ["de_DE", "es_ES"],
+    "locales_dir": "translations",
+    "markers": ["t", {"name": "_"}, {"name": "_p"}],
+    "include_patterns": ["src/**/*.go"],
+    "exclude_patterns": ["tmp/**"]
+  }`
+	if err := os.WriteFile(configPath, []byte(content), 0644); err != nil {
+		t.Fatalf("failed to write test config: %v", err)
+	}
+
+	cfg, err := config.LoadFile(configPath)
+	if err != nil {
+		t.Fatalf("LoadFile failed: %v", err)
+	}
+
+	if cfg.SourceLocale != "fr_FR" {
+		t.Errorf("expected SourceLocale 'fr_FR', got %q", cfg.SourceLocale)
+	}
+	if len(cfg.TargetLocales) != 2 || cfg.TargetLocales[0] != "de_DE" || cfg.TargetLocales[1] != "es_ES" {
+		t.Errorf("unexpected TargetLocales: %v", cfg.TargetLocales)
+	}
+	if cfg.LocalesDir != "translations" {
+		t.Errorf("expected LocalesDir 'translations', got %q", cfg.LocalesDir)
+	}
+	if cfg.Mode != config.ModeDual {
+		t.Errorf("expected default Mode 'dual' for omitted field, got %q", cfg.Mode)
+	}
+	if len(cfg.Markers) != 3 || cfg.Markers[0] != "t" || cfg.Markers[1] != "_" || cfg.Markers[2] != "_p" {
+		t.Errorf("unexpected Markers: %v", cfg.Markers)
+	}
+	if len(cfg.Include) != 1 || cfg.Include[0] != "src/**/*.go" {
+		t.Errorf("unexpected Include: %v", cfg.Include)
+	}
+	if len(cfg.Ignore) != 1 || cfg.Ignore[0] != "tmp/**" {
+		t.Errorf("unexpected Ignore: %v", cfg.Ignore)
+	}
+
+	// Invalid configs (markers, top-level null, empty sourceLocale, invalid mode) should return a parse error.
+	for _, bad := range []string{
+		`null`,
+		`{"sourceLocale": "   "}`,
+		`{"mode": "invalid"}`,
+		`{"markers": [{"name": ""}]}`,
+		`{"markers": [123]}`,
+		`{"markers": [""]}`,
+	} {
+		badPath := filepath.Join(tmpDir, "bad.json")
+		if err := os.WriteFile(badPath, []byte(bad), 0644); err != nil {
+			t.Fatalf("failed to write bad config: %v", err)
+		}
+		if _, err := config.LoadFile(badPath); err == nil {
+			t.Errorf("expected error for invalid config %s, got nil", bad)
+		}
+	}
+}
+
+func TestConfigEnvOverrides(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.SourceLocale = "fr"
+	cfg.LocalesDir = "i18n"
+
+	// Empty or whitespace env vars must not overwrite existing values.
+	t.Setenv("VERBA_SOURCE_LOCALE", "   ")
+	t.Setenv("VERBA_LOCALES_DIR", "")
+	cfg.ApplyEnvOverrides()
+	if cfg.SourceLocale != "fr" || cfg.LocalesDir != "i18n" {
+		t.Fatalf("empty env vars overwrote config: SourceLocale=%q LocalesDir=%q", cfg.SourceLocale, cfg.LocalesDir)
+	}
+
+	t.Setenv("VERBA_SOURCE_LOCALE", "it_IT")
+	t.Setenv("VERBA_LOCALES_DIR", "custom_locales")
+	cfg.ApplyEnvOverrides()
+	if cfg.SourceLocale != "it_IT" {
+		t.Errorf("expected SourceLocale 'it_IT', got %q", cfg.SourceLocale)
+	}
+	if cfg.LocalesDir != "custom_locales" {
+		t.Errorf("expected LocalesDir 'custom_locales', got %q", cfg.LocalesDir)
+	}
+}
