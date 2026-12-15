@@ -239,3 +239,28 @@ func TestConfigEnvOverrides(t *testing.T) {
 		t.Errorf("expected LocalesDir 'custom_locales', got %q", cfg.LocalesDir)
 	}
 }
+
+func TestDefaultMarkersExcludeSignatureAwareOnes(t *testing.T) {
+	for _, m := range config.DefaultConfig().Markers {
+		switch m {
+		case "_", "_p", "_n", "_c":
+			t.Errorf("default markers must not include %q until signature-aware extraction exists", m)
+		}
+	}
+}
+
+func TestLoadConfigFile_RejectsMarkerArgs(t *testing.T) {
+	tmpDir := t.TempDir()
+	for _, bad := range []string{
+		`{"markers": [{"name": "p_", "args": ["context", "message"]}]}`,
+		`{"markers": [{"name": "p_", "extra": true}]}`,
+	} {
+		path := filepath.Join(tmpDir, "bad.json")
+		if err := os.WriteFile(path, []byte(bad), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := config.LoadFile(path); err == nil {
+			t.Errorf("expected error for marker object %s, got nil", bad)
+		}
+	}
+}

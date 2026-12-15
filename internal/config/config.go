@@ -36,7 +36,7 @@ func DefaultConfig() *Config {
 		TargetLocales: []string{},
 		LocalesDir:    "locales",
 		Mode:          ModeDual,
-		Markers:       []string{"t", "translate", "msg", "verba.T", "_", "_p", "_n", "_c"},
+		Markers:       []string{"t", "translate", "msg", "verba.T"},
 		Ignore: []string{
 			"node_modules/**",
 			"vendor/**",
@@ -184,7 +184,13 @@ func decodeMarkerEntry(raw json.RawMessage) (string, error) {
 	var obj struct {
 		Name string `json:"name"`
 	}
-	if err := json.Unmarshal(raw, &obj); err == nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&obj); err != nil {
+		if bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+			return "", fmt.Errorf("marker object supports only \"name\" (argument signatures are not implemented): %w", err)
+		}
+	} else {
 		trimmed := strings.TrimSpace(obj.Name)
 		if trimmed == "" {
 			return "", fmt.Errorf("marker object must have a non-empty \"name\"")

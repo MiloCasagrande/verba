@@ -103,7 +103,7 @@ Three critical reliability and security flaws exist in `internal/cli/root.go` an
 ### Step 1: Support both camelCase and snake_case / structured markers in `internal/config/config.go`, plus `_`, `_p`, `_n` defaults
 
 1. In `internal/config/config.go`:
-   - Add `"_"` , `"_p"`, `"_n"`, `"_c"` to default `Markers` (`[]string{"t", "translate", "msg", "verba.T", "_", "_p", "_n", "_c"}`).
+   - Keep `"_"`, `"_p"`, `"_n"` and `"_c"` out of the default `Markers` until plan 034 adds signature-aware extraction; they remain valid as custom markers. Marker objects accept only `name` (an `args` signature is rejected).
    - Implement custom `UnmarshalJSON` (or an auxiliary struct in `LoadFile`) on `Config` that accepts both camelCase (`sourceLocale`, `targetLocales`, `localesDir`, `include`, `ignore`) and snake_case (`source_locale`, `target_locales`, `locales_dir`, `include_patterns`, `exclude_patterns`), and accepts `markers` items as either strings (`"t"`) or objects (`{"name": "_"}`).
    - Add `ApplyEnvOverrides()` on `*Config` checking `VERBA_SOURCE_LOCALE` and `VERBA_LOCALES_DIR`.
 
