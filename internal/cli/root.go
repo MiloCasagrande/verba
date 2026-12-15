@@ -365,7 +365,7 @@ var mergeCmd = &cobra.Command{
 		}
 
 		// Find target PO files
-		var poFiles []string
+		var poFiles []poCatalog
 		if len(args) > 0 {
 			target := args[0]
 			flatPO := filepath.Join(localesDir, target+".po")
@@ -381,7 +381,7 @@ var mergeCmd = &cobra.Command{
 			found := false
 			for _, c := range []string{flatPO, nestedPO} {
 				if _, err := os.Lstat(c); err == nil {
-					poFiles = append(poFiles, c)
+					poFiles = append(poFiles, poCatalog{path: c, locale: target})
 					found = true
 					break
 				} else if !errors.Is(err, fs.ErrNotExist) {
@@ -389,7 +389,7 @@ var mergeCmd = &cobra.Command{
 				}
 			}
 			if !found {
-				poFiles = append(poFiles, flatPO)
+				poFiles = append(poFiles, poCatalog{path: flatPO, locale: target})
 			}
 		} else {
 			poFiles, err = discoverPOFiles(localesDir)
@@ -399,7 +399,8 @@ var mergeCmd = &cobra.Command{
 		}
 
 		mergedCount := 0
-		for _, file := range poFiles {
+		for _, cat := range poFiles {
+			file := cat.path
 			var existingContent string
 			data, err := os.ReadFile(file)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -408,7 +409,7 @@ var mergeCmd = &cobra.Command{
 			if err == nil {
 				existingContent = string(data)
 			}
-			merged, err := po.MergeCatalog(existingContent, messages, poFileLocale(file))
+			merged, err := po.MergeCatalog(existingContent, messages, cat.locale)
 			if err != nil {
 				return fmt.Errorf("merging PO file %s: %w", file, err)
 			}
@@ -478,24 +479,21 @@ func loadConfig(root string) (*config.Config, error) {
 	return cfg, err
 }
 
-// poFileLocale returns the locale of a PO file laid out as <locale>.po or
-// <locale>/LC_MESSAGES/messages.po.
-func poFileLocale(path string) string {
-	if filepath.Base(path) == "messages.po" && filepath.Base(filepath.Dir(path)) == "LC_MESSAGES" {
-		return filepath.Base(filepath.Dir(filepath.Dir(path)))
-	}
-	return strings.TrimSuffix(filepath.Base(path), ".po")
+// poCatalog is a PO file together with the locale implied by its layout.
+type poCatalog struct {
+	path   string
+	locale string
 }
 
-// discoverPOFiles returns all non-symlink .po catalog paths under localesDir
+// discoverPOFiles returns all non-symlink .po catalogs under localesDir
 // supporting both flat (<locale>.po) and nested (<locale>/LC_MESSAGES/messages.po) layouts.
-func discoverPOFiles(localesDir string) ([]string, error) {
+func discoverPOFiles(localesDir string) ([]poCatalog, error) {
 	entries, err := os.ReadDir(localesDir)
 	if err != nil {
 		return nil, fmt.Errorf("reading locales directory %s: %w", localesDir, err)
 	}
 
-	poFiles := make([]string, 0, len(entries))
+	poFiles := make([]poCatalog, 0, len(entries))
 	for _, entry := range entries {
 		entryPath := filepath.Join(localesDir, entry.Name())
 		if entry.Type()&fs.ModeSymlink != 0 {
@@ -506,7 +504,7 @@ func discoverPOFiles(localesDir string) ([]string, error) {
 			continue
 		}
 		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".po") {
-			poFiles = append(poFiles, entryPath)
+			poFiles = append(poFiles, poCatalog{path: entryPath, locale: strings.TrimSuffix(entry.Name(), ".po")})
 			continue
 		}
 		if entry.IsDir() {
@@ -520,7 +518,7 @@ func discoverPOFiles(localesDir string) ([]string, error) {
 				if info.Mode()&os.ModeSymlink != 0 {
 					return nil, fmt.Errorf("refusing to follow symlink at %s", subPO)
 				}
-				poFiles = append(poFiles, subPO)
+				poFiles = append(poFiles, poCatalog{path: subPO, locale: entry.Name()})
 			} else if !errors.Is(err, fs.ErrNotExist) {
 				return nil, fmt.Errorf("checking PO file %s: %w", subPO, err)
 			}
@@ -568,7 +566,8 @@ var checkCmd = &cobra.Command{
 		}
 
 		var allIssues []checker.Issue
-		for _, poPath := range poFiles {
+		for _, catalog := range poFiles {
+			poPath := catalog.path
 			content, err := os.ReadFile(poPath)
 			if err != nil {
 				return fmt.Errorf("reading PO file %s: %w", poPath, err)
@@ -648,11 +647,11 @@ var compileCmd = &cobra.Command{
 			return err
 		}
 
-		var targets []string
+		var targets []poCatalog
 		if len(args) > 0 {
 			filter := args[0]
 			for _, p := range allPOs {
-				if poFileLocale(p) == filter {
+				if p.locale == filter {
 					targets = append(targets, p)
 				}
 			}
@@ -669,12 +668,13 @@ var compileCmd = &cobra.Command{
 		}
 
 		var summaries []string
-		for _, poPath := range targets {
+		for _, target := range targets {
+			poPath := target.path
 			smoPath := strings.TrimSuffix(poPath, ".po") + ".smo"
 			if err := rejectSymlink(smoPath); err != nil {
 				return err
 			}
-			comp := compiler.NewCompiler(poFileLocale(poPath))
+			comp := compiler.NewCompiler(target.locale)
 			if err := comp.CompileFile(poPath, smoPath); err != nil {
 				return fmt.Errorf("compiling %s to %s: %w", poPath, smoPath, err)
 			}

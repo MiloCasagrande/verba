@@ -967,3 +967,43 @@ func TestRejectSymlinkedLocaleDir(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoverPOFilesLocaleFromLayout(t *testing.T) {
+	localesDir := filepath.Join(t.TempDir(), "LC_MESSAGES")
+	nested := filepath.Join(localesDir, "de", "LC_MESSAGES")
+	if err := os.MkdirAll(nested, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{
+		filepath.Join(localesDir, "fr.po"),
+		filepath.Join(localesDir, "messages.po"),
+		filepath.Join(nested, "messages.po"),
+	} {
+		if err := os.WriteFile(p, []byte(""), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	catalogs, err := discoverPOFiles(localesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, c := range catalogs {
+		rel, _ := filepath.Rel(localesDir, c.path)
+		got[rel] = c.locale
+	}
+	want := map[string]string{
+		"fr.po":       "fr",
+		"messages.po": "messages",
+		filepath.Join("de", "LC_MESSAGES", "messages.po"): "de",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("locale of %s = %q, want %q", k, got[k], v)
+		}
+	}
+}
